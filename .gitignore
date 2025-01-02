@@ -1,2 +1,6 @@
 data/
 results/
+.vscode
+build/
+dist/
+env/

@@ -10,10 +10,11 @@
 # https://choosealicense.com/licenses/gpl-3.0/
 
 """
-Needs: python3 (tested with v3.13), pandas (tested with v2.2.3) and numpy (tested with v2.1.3)
+Needs: python3 (tested with v3.12), pandas (tested with v2.2.3) and numpy (tested with v2.1.3)
 """
 
 import os
+import time
 import argparse
 import logging
 from itertools import combinations
@@ -272,7 +273,7 @@ def main(myfile: str, outdir: str) -> None:
     logger.info("Writing to files...")
     df.to_csv(os.path.join(outdir,"combined_ion_label_quant.tsv"),sep="\t",index=False)
     aggregated_df.to_excel(os.path.join(outdir,"combined_ion_label_quant_aggr.xlsx"))
-
+    logger.info("Done!")
 
 if __name__ == "__main__":
 
@@ -286,4 +287,9 @@ if __name__ == "__main__":
     elif args.verbose == 2:
         logger.setLevel(logging.DEBUG)
 
-    main(args.input_file, args.outdir)
+    try:
+      main(args.input_file, args.outdir)
+    except:
+      logger.exception("Something went wrong...")    
+      time.sleep(30)
+      raise
