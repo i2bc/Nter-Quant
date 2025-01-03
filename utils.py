@@ -30,7 +30,6 @@ import gui
 
 # Set up logger
 logger = logging.getLogger(__name__)
-print(logger.getEffectiveLevel())
 
 
 def compute_ratios(df: pd.DataFrame, column_pairs: list[tuple[str]]) -> pd.DataFrame:
@@ -279,6 +278,6 @@ def get_input() -> dict:
         )
         raise ValueError("Missing information")
 
-    if not info["outdir"]:
+    if not info.get("outdir"):
         info["outdir"] = outdir
     return info

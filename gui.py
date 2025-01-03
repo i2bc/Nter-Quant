@@ -23,7 +23,6 @@ import utils
 
 # Set up logger
 logger = logging.getLogger(__name__)
-print(logger.getEffectiveLevel())
 
 
 class ColumnSelectorApp:

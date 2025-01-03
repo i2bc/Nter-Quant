@@ -37,11 +37,11 @@ Clone the git repo
 mamba run -n git git clone https://forge.i2bc.paris-saclay.fr/git/bioi2/ms_meinnel.git
 ```
 
-Then 
+Then
 ```PowerShell
 mamba env create -f env.yaml -p .\env
-# build the exe from the py script
-mamba run -p .\env pyinstaller --onefile compute_avg.py
+# build the exe from the py script - hidden import is added to make sure pyinstaller doesn't forget that module
+mamba run -p .\env pyinstaller --hidden-import "openpyxl.cell._writer" --onefile compute_avg.py
 # or directly from the spec file
 mamba run -p .\env pyinstaller .\compute_avg.spec
 ```

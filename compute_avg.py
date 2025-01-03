@@ -35,13 +35,23 @@ import pandas as pd
 import utils
 
 # Set up logger
+# change logger level here: DEBUG, INFO, WARNING, ERROR, CRITICAL
 logging.basicConfig(
     level=logging.DEBUG,
     format="[%(asctime)s] %(levelname)s :: %(message)s",
     datefmt="%Y-%m-%d %H:%M:%S",
+    handlers=[logging.StreamHandler()],  # This writes logs to the console
 )
-# change logger level here: DEBUG, INFO, WARNING, ERROR, CRITICAL
-print(logging.getLogger().getEffectiveLevel())
+
+# Now, add a file handler manually
+file_handler = logging.FileHandler("execution_history.log", mode="w")
+file_handler.setLevel(logging.DEBUG)  # Set the file handler to DEBUG level as well
+file_handler.setFormatter(
+    logging.Formatter("[%(asctime)s] %(levelname)s :: %(message)s", "%Y-%m-%d %H:%M:%S")
+)
+
+# Add the file handler to the root logger
+logging.getLogger().addHandler(file_handler)
 
 
 def main(
@@ -137,10 +147,8 @@ def main(
 
 if __name__ == "__main__":
 
-    info = utils.get_input()
-    print(info)
-
     try:
+        info = utils.get_input()
         main(
             info.get("df"),
             info.get("outdir"),
