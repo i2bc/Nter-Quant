@@ -32,6 +32,16 @@ import gui
 logger = logging.getLogger(__name__)
 
 
+def is_numeric_column(df: pd.DataFrame, column: str) -> bool:
+    """Check if a column in a dataframe is numeric"""
+    return pd.to_numeric(df[column].fillna(0), errors="coerce").notna().all()
+
+
+def is_string_column(df: pd.DataFrame, column: str) -> bool:
+    """Check if a column in a dataframe is string"""
+    return pd.api.types.is_string_dtype(df[column].fillna(""))
+
+
 def compute_ratios(df: pd.DataFrame, column_pairs: list[tuple[str]]) -> pd.DataFrame:
     """Compute ratio between column pairs of a dataframe as a/(a+b) for [(a,b)]
     If both a and b are NaN, return NaN, else replace NaN by 0
@@ -39,6 +49,9 @@ def compute_ratios(df: pd.DataFrame, column_pairs: list[tuple[str]]) -> pd.DataF
     logging.info("Computing ratios...")
     ratios = pd.DataFrame()
     for l, h in column_pairs:
+        if not is_numeric_column(df, l) or not is_numeric_column(df, h):
+            logger.warning("Columns %s and/or %s are not numeric", l, h)
+            continue
         new_name = l.replace("Light Intensity", "")
         ratios[new_name] = df[l].fillna(0) / (df[[l, h]].sum(axis=1))
     return ratios
@@ -57,6 +70,9 @@ def group_sequences(df: pd.DataFrame, groupby: str, seqcol: str) -> pd.DataFrame
     #      - protein column has to match (i.e. same protein id)
     #      - identical Nter (i.e. one is a subset of the other)
     logging.info("Grouping peptides according to Nter & protein id...")
+    if not is_string_column(df, seqcol):
+        logger.error("Elements in column %s are not chains of characters", seqcol)
+        raise ValueError(f"Elements in column {seqcol} are not chains of characters")
     groups = pd.DataFrame(index=df.index, columns=["Group"])
     counter = 1
     max_print = 10
