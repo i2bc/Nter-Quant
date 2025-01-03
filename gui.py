@@ -26,79 +26,180 @@ logger = logging.getLogger(__name__)
 
 
 class ColumnSelectorApp:
-    """_summary_"""
+    """A class to generate a custom GUI for user input selection"""
 
     def __init__(self, myroot):
 
         logger.debug("Init ColumnSelectorApp object...")
         self.root = myroot
         self.df = None
-        self.frame_index = 1
         self.seq_column = None
         self.protid_column = None
         self.file_path = None
         self.columns_to_keep = None
         self.pairs = None
 
-        self.frames = []
-        self.button_frame = None
+        self.whereami = 1
+        self.buttons = {}  # buttons
+        self.frames = {}  # frame objects
+        self.frame_names = []
+        self.fields = {}
 
-        self.seq_column_listbox = None
-        self.protid_column_listbox = None
-        self.columns_to_keep_listbox = None
-        self.fix_pairs_listbox = None
-
-        self.frame_seq_column = None
-        self.frame_protid_column = None
-        self.frame_columns_to_keep = None
-        self.frame_check_pair_columns = None
-        self.frame_fix_pairs = None
-
-        # Create button & initial file input frame
-        self.create_button_frame()
-        self.create_file_frame()
+        self.run_step1()
 
     def create_button_frame(self):
         """Create a frame for the navigation buttons"""
-        logger.debug("Create button frame...")
-        self.button_frame = tk.Frame(self.root)
-        self.button_frame.pack(side=tk.BOTTOM, pady=20)
+        button_frame = tk.Frame(self.root)
+        button_frame.pack(side=tk.BOTTOM, pady=20)
 
-        self.button_previous = tk.Button(
-            self.button_frame, text="Previous", command=self.go_previous
+        self.buttons["previous"] = tk.Button(
+            button_frame, text="Previous", command=self.go_previous
         )
-        self.button_previous.pack(side=tk.LEFT, padx=10)
+        self.buttons["previous"].pack(side=tk.LEFT, padx=10)
 
-        self.button_next = tk.Button(
-            self.button_frame, text="Next", command=self.go_next
+        self.buttons["next"] = tk.Button(
+            button_frame, text="Next", command=self.go_next
         )
-        self.button_next.pack(side=tk.RIGHT, padx=10)
+        self.buttons["next"].pack(side=tk.RIGHT, padx=10)
 
-        self.button_finish = tk.Button(
-            self.button_frame, text="Finish", command=self.finish, state=tk.DISABLED
+        self.buttons["finished"] = tk.Button(
+            button_frame, text="Finish", command=self.finish, state=tk.DISABLED
         )
-        self.button_finish.pack(side=tk.RIGHT, padx=10)
-        logger.debug("Create button frame... ok")
+        self.buttons["finished"].pack(side=tk.RIGHT, padx=10)
 
     def create_file_frame(self):
         """Create the file selection frame"""
-        logger.debug("Create file input frame...")
-        ##### Frame 0 #####
-        self.frame_file_path = tk.Frame(self.root)
-        self.frames.append(self.frame_file_path)
+        key = "file_query"
+        self.frames[key] = tk.Frame(self.root)
+        if key not in self.frame_names:
+            self.frame_names.append(key)
 
         label_file_path = tk.Label(
-            self.frame_file_path, text="Select your tab-separated (*.tsv) file"
+            self.frames[key], text="Select your tab-separated (*.tsv) file"
         )
         label_file_path.pack(pady=10)
 
         browse_button = tk.Button(
-            self.frame_file_path, text="Browse", command=self.load_dataframe
+            self.frames[key], text="Browse", command=self.load_dataframe
         )
         browse_button.pack(pady=10)
-        logger.debug("Create file input frame... ok")
 
-        self.show_frame(0)
+    def create_fix_pairing_frame(self):
+        """Create an additional end frame to fix column pairing"""
+        ##### Frame 5 #####
+        key = "fix_pairs"
+        self.frames[key] = tk.Frame(self.root)
+        if key not in self.frame_names:
+            self.frame_names.append(key)
+
+        label_fix_pairs = tk.Label(
+            self.frames[key],
+            text="Which columns are the sample columns with intensity values?",
+        )
+        label_fix_pairs.pack(pady=10)
+
+        self.fields[key] = tk.Listbox(self.frames[key], selectmode=tk.MULTIPLE)
+        for column in self.df.columns:
+            self.fields[key].insert(tk.END, column)
+        self.fields[key].pack(padx=10, pady=10, fill=tk.BOTH, expand=True)
+
+        self.whereami += 1
+        self.show_frame(self.whereami)
+
+    def create_seq_frame(self):
+        """Frame to select the column containing the peptide sequence"""
+        key = "seq_column"
+        self.frames[key] = tk.Frame(self.root)
+        if key not in self.frame_names:
+            self.frame_names.append(key)
+
+        label_seq_column = tk.Label(
+            self.frames[key],
+            text="Which column contains the peptide sequence e.g. 'AAAAEGGDTAGDAK'?",
+        )
+        label_seq_column.pack(pady=10)
+
+        self.fields[key] = tk.Listbox(self.frames[key], selectmode=tk.SINGLE)
+        for column in self.df.columns:
+            self.fields[key].insert(tk.END, column)
+        self.fields[key].pack(padx=10, pady=10, fill=tk.BOTH, expand=True)
+
+    def create_protid_frame(self):
+        """Frame to select the column containing the protid column"""
+        key = "protid_column"
+        self.frames[key] = tk.Frame(self.root)
+        if key not in self.frame_names:
+            self.frame_names.append(key)
+
+        label_value = tk.Label(
+            self.frames[key],
+            text="Which column contains the protein id e.g. 'AT5G65010.2'?",
+        )
+        label_value.pack(pady=10)
+
+        self.fields[key] = tk.Listbox(self.frames[key], selectmode=tk.SINGLE)
+        for column in self.df.columns:
+            self.fields[key].insert(tk.END, column)
+        self.fields[key].pack(padx=10, pady=10, fill=tk.BOTH, expand=True)
+
+    def create_cols2keep_frame(self):
+        """Frame to select the column to keep in the output"""
+        key = "columns_to_keep"
+        self.frames[key] = tk.Frame(self.root)
+        if key not in self.frame_names:
+            self.frame_names.append(key)
+
+        label_value = tk.Label(
+            self.frames[key],
+            text="Which columns would you like to keep in the aggregated output file?",
+        )
+        label_value.pack(pady=10)
+
+        self.fields[key] = tk.Listbox(self.frames[key], selectmode=tk.MULTIPLE)
+        for column in self.df.columns:
+            if column == self.seq_column:
+                continue
+            self.fields[key].insert(tk.END, column)
+        self.fields[key].pack(padx=10, pady=10, fill=tk.BOTH, expand=True)
+
+    def create_checkpairs_frame(self):
+        """Frame to check the pre-selected sample columns"""
+        key = "check_pair_columns"
+        self.frames[key] = tk.Frame(self.root)
+        if key not in self.frame_names:
+            self.frame_names.append(key)
+
+        label_value = tk.Label(
+            self.frames[key],
+            text="Are these the correct sample columns?",
+        )
+        label_value.pack(pady=10)
+
+        light_columns = [
+            col for col in self.df.columns if "light intensity" in col.lower()
+        ]
+        heavy_columns = [
+            col for col in self.df.columns if "heavy intensity" in col.lower()
+        ]
+        tree = ttk.Treeview(
+            self.frames[key],
+            columns=["Light", "Heavy"],
+            show="headings",
+        )
+        self.pairs = list(zip(light_columns, heavy_columns))
+        for col in ["Light", "Heavy"]:
+            tree.heading(col, text=col)
+            tree.column(col, width=100, anchor="center")
+        for pair in self.pairs:
+            tree.insert("", "end", values=pair)
+        tree.pack(padx=10, pady=10, fill=tk.BOTH, expand=True)
+
+        button_fix = tk.Button(
+            self.frames[key],
+            text="Modify selection",
+            command=self.create_fix_pairing_frame,
+        )
+        button_fix.pack(side=tk.BOTTOM, padx=10)
 
     def load_dataframe(self):
         """Load the TSV file into a pandas DataFrame."""
@@ -112,11 +213,7 @@ class ColumnSelectorApp:
             if file_path and os.path.exists(file_path):
                 self.file_path = file_path
                 self.df = utils.read_table(self.file_path, sep="\t")
-
-                # hide frame & generate the next ones
-                self.frame_file_path.pack_forget()
-                self.create_column_frames()
-                self.show_frame(1)
+                self.run_step2()  # once we have input data, unblock the rest
 
             else:
                 messagebox.showerror(
@@ -130,145 +227,32 @@ class ColumnSelectorApp:
             messagebox.showerror("Error", f"Failed to load file: {file_path}")
             logger.exception("Error reading input file %s", file_path)
 
-    def create_fix_pairing_frame(self):
-        """Create an additional end frame to fix column pairing"""
-        logger.debug("Create pair fixing frame...")
-        ##### Frame 5 #####
-        self.frame_fix_pairs = tk.Frame(self.root)
-        self.frames.append(self.frame_fix_pairs)
-
-        label_fix_pairs = tk.Label(
-            self.frame_fix_pairs,
-            text="Which columns are the sample columns with intensity values?",
-        )
-        label_fix_pairs.pack(pady=10)
-
-        self.fix_pairs_listbox = tk.Listbox(
-            self.frame_fix_pairs, selectmode=tk.MULTIPLE
-        )
-        for column in self.df.columns:
-            self.fix_pairs_listbox.insert(tk.END, column)
-        self.fix_pairs_listbox.pack(padx=10, pady=10, fill=tk.BOTH, expand=True)
-
-        logger.debug("Create pair fixing frame... ok")
-        self.frame_index += 1
-        self.show_frame(self.frame_index)
-
-    def create_column_frames(self):
-        """Create frames for selecting the right columns in the dataframe"""
-        logger.debug("Create column selection frames...")
-
-        ##### Frame 1 #####
-        self.frame_seq_column = tk.Frame(self.root)
-        self.frames.append(self.frame_seq_column)
-
-        label_seq_column = tk.Label(
-            self.frame_seq_column,
-            text="Which column contains the peptide sequence e.g. 'AAAAEGGDTAGDAK'?",
-        )
-        label_seq_column.pack(pady=10)
-
-        self.seq_column_listbox = tk.Listbox(
-            self.frame_seq_column, selectmode=tk.SINGLE
-        )
-        for column in self.df.columns:
-            self.seq_column_listbox.insert(tk.END, column)
-        self.seq_column_listbox.pack(padx=10, pady=10, fill=tk.BOTH, expand=True)
-
-        ##### Frame 2 #####
-        self.frame_protid_column = tk.Frame(self.root)
-        self.frames.append(self.frame_protid_column)
-
-        label_value = tk.Label(
-            self.frame_protid_column,
-            text="Which column contains the protein id e.g. 'AT5G65010.2'?",
-        )
-        label_value.pack(pady=10)
-
-        self.protid_column_listbox = tk.Listbox(
-            self.frame_protid_column, selectmode=tk.SINGLE
-        )
-        for column in self.df.columns:
-            self.protid_column_listbox.insert(tk.END, column)
-        self.protid_column_listbox.pack(padx=10, pady=10, fill=tk.BOTH, expand=True)
-
-        ##### Frame 3 #####
-        self.frame_columns_to_keep = tk.Frame(self.root)
-        self.frames.append(self.frame_columns_to_keep)
-
-        label_value = tk.Label(
-            self.frame_columns_to_keep,
-            text="Which columns would you like to keep in the aggregated output file?",
-        )
-        label_value.pack(pady=10)
-
-        self.columns_to_keep_listbox = tk.Listbox(
-            self.frame_columns_to_keep, selectmode=tk.MULTIPLE
-        )
-        for column in self.df.columns:
-            self.columns_to_keep_listbox.insert(tk.END, column)
-        self.columns_to_keep_listbox.pack(padx=10, pady=10, fill=tk.BOTH, expand=True)
-
-        ##### Frame 4 #####
-        self.frame_check_pair_columns = tk.Frame(self.root)
-        self.frames.append(self.frame_check_pair_columns)
-
-        label_value = tk.Label(
-            self.frame_check_pair_columns, text="Are these the correct sample columns?"
-        )
-        label_value.pack(pady=10)
-
-        light_columns = [
-            col for col in self.df.columns if "light intensity" in col.lower()
-        ]
-        heavy_columns = [
-            col for col in self.df.columns if "heavy intensity" in col.lower()
-        ]
-        tree = ttk.Treeview(
-            self.frame_check_pair_columns, columns=["Light", "Heavy"], show="headings"
-        )
-        self.pairs = list(zip(light_columns, heavy_columns))
-        for col in ["Light", "Heavy"]:
-            tree.heading(col, text=col)
-            tree.column(col, width=100, anchor="center")
-        for pair in self.pairs:
-            tree.insert("", "end", values=pair)
-        tree.pack(padx=10, pady=10, fill=tk.BOTH, expand=True)
-
-        button_fix = tk.Button(
-            self.frame_check_pair_columns,
-            text="Modify selection",
-            command=self.create_fix_pairing_frame,
-        )
-        button_fix.pack(side=tk.BOTTOM, padx=10)
-        logger.debug("Create column selection frames... ok")
-
     def show_frame(self, frame_number):
         """Show a specific frame based on index and adjust navigation buttons"""
-        for frame in self.frames:
+        for frame in self.frames.values():
             frame.pack_forget()
-        self.frames[frame_number].pack(fill=tk.BOTH, expand=True)
+        self.frames[self.frame_names[frame_number]].pack(fill=tk.BOTH, expand=True)
 
         if frame_number == 0:
-            self.button_previous.config(state=tk.DISABLED)
-            self.button_next.config(state=tk.DISABLED)
-            self.button_finish.config(state=tk.DISABLED)
+            self.buttons["previous"].config(state=tk.DISABLED)
+            self.buttons["next"].config(state=tk.DISABLED)
+            self.buttons["finished"].config(state=tk.DISABLED)
         elif frame_number == 1:
-            self.button_previous.config(state=tk.DISABLED)
-            self.button_next.config(state=tk.NORMAL)
-            self.button_finish.config(state=tk.DISABLED)
+            self.buttons["previous"].config(state=tk.DISABLED)
+            self.buttons["next"].config(state=tk.NORMAL)
+            self.buttons["finished"].config(state=tk.DISABLED)
         elif frame_number > 3:
-            self.button_previous.config(state=tk.NORMAL)
-            self.button_next.config(state=tk.DISABLED)
-            self.button_finish.config(state=tk.NORMAL)
+            self.buttons["previous"].config(state=tk.NORMAL)
+            self.buttons["next"].config(state=tk.DISABLED)
+            self.buttons["finished"].config(state=tk.NORMAL)
         else:
-            self.button_previous.config(state=tk.NORMAL)
-            self.button_next.config(state=tk.NORMAL)
-            self.button_finish.config(state=tk.DISABLED)
+            self.buttons["previous"].config(state=tk.NORMAL)
+            self.buttons["next"].config(state=tk.NORMAL)
+            self.buttons["finished"].config(state=tk.DISABLED)
 
     def check_frame_seq_column(self):
         """Read & check seq_column field"""
-        selected = self.seq_column_listbox.curselection()
+        selected = self.fields["seq_column"].curselection()
         if selected:
             self.seq_column = self.df.columns[selected[0]]  # Get the selected column
         else:
@@ -276,7 +260,7 @@ class ColumnSelectorApp:
 
     def check_frame_protid_column(self):
         """Read & check protid_column field"""
-        selected = self.protid_column_listbox.curselection()
+        selected = self.fields["protid_column"].curselection()
         if selected:
             self.protid_column = self.df.columns[selected[0]]  # Get the selected column
         else:
@@ -284,11 +268,11 @@ class ColumnSelectorApp:
 
     def check_frame_columns_to_keep(self):
         """Read & check columns_to_keep field"""
-        selected = self.columns_to_keep_listbox.curselection()
+        selected = self.fields["columns_to_keep"].curselection()
         if selected:
             self.columns_to_keep = [
                 self.df.columns[s] for s in selected
-            ]  # Get the selected column
+            ]  # Get the selected columns
         else:
             messagebox.showwarning(
                 "Input Warning", "No column was specified, proceeding without"
@@ -296,7 +280,7 @@ class ColumnSelectorApp:
 
     def check_frame_fix_pairs(self):
         """Read & check fix_pairs field"""
-        selected = self.fix_pairs_listbox.curselection()
+        selected = self.fields["fix_pairs"].curselection()
         if selected:
             self.pairs = utils.find_best_matching_pairs(
                 [self.df.columns[s] for s in selected]
@@ -311,30 +295,31 @@ class ColumnSelectorApp:
 
     def go_previous(self):
         """Go to the previous frame"""
-        self.frame_index -= 1
-        self.show_frame(self.frame_index)
+        self.whereami -= 1
+        self.show_frame(self.whereami)
 
     def go_next(self):
-        """Go to the next frame"""
-        if self.frame_index == 1:
+        """Check input data & go to the next frame"""
+        if self.frame_names[self.whereami] == "seq_column":
             self.check_frame_seq_column()
+            self.run_step3()  # create leftover frames
 
-        elif self.frame_index == 2:
+        elif self.frame_names[self.whereami] == "protid_column":
             self.check_frame_protid_column()
 
-        elif self.frame_index == 3:
+        elif self.frame_names[self.whereami] == "columns_to_keep":
             self.check_frame_columns_to_keep()
 
-        self.frame_index += 1
-        self.show_frame(self.frame_index)
+        self.whereami += 1
+        self.show_frame(self.whereami)  # show next frame
 
     def finish(self):
         """Finish the process and show the selected columns"""
 
-        if self.frame_index == 3:
+        if self.frame_names[self.whereami] == "columns_to_keep":
             self.check_frame_columns_to_keep()
 
-        elif self.frame_index == 5:
+        elif self.frame_names[self.whereami] == "fix_pairs":
             self.check_frame_fix_pairs()
 
         if not self.seq_column or not self.protid_column:
@@ -347,6 +332,31 @@ class ColumnSelectorApp:
         logger.info("Columns to keep: %s", self.columns_to_keep)
         logger.info("Sample column pairs: %s", self.pairs)
         self.root.quit()
+
+    def run_step1(self):
+        """Step 1: create button and input file query frames"""
+        # Create button & initial file input frame
+        self.create_button_frame()
+        ##### Frame 0 #####
+        self.create_file_frame()
+        self.show_frame(0)
+
+    def run_step2(self):
+        """Step 2: executed within load_dataframe(), creates the leftover frames"""
+        # hide frame & generate the next ones
+        self.frames["file_query"].pack_forget()
+        ##### Frame 1 #####
+        self.create_seq_frame()
+        ##### Frame 2 #####
+        self.create_protid_frame()
+        self.show_frame(self.frame_names.index("seq_column"))
+
+    def run_step3(self):
+        """Step 3: creates leftover frames onces seq_column was selected"""
+        ##### Frame 3 #####
+        self.create_cols2keep_frame()
+        ##### Frame 4 #####
+        self.create_checkpairs_frame()
 
 
 if __name__ == "__main__":
