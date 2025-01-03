@@ -1,4 +1,4 @@
-input_file: !!str "data/combined_ion_label_quant.tsv" # input file
+input_file: !!str "examples/combined_ion_label_quant.tsv" # input file
 outdir: !!str "results/" # output directory
 
 # extra specifications on the columns names:
@@ -6,10 +6,10 @@ columns:
   seqcol: !!str 'Peptide Sequence' # column containing peptide sequence
   protidcol: !!str 'Protein' # column containing protein id
   sample_pairs: !!seq # sample pairs for which fractions are computed
-    - ["MW_Oct2023_Naa20_KO_RepBio1 Light Intensity", "MW_Oct2023_Naa20_KO_RepBio1 Heavy Intensity"]
-    - ["MW_Oct2023_WT_RepBio2 Light Intensity", "MW_Oct2023_WT_RepBio2 Heavy Intensity"]
-    - ["MW_Oct2023_Naa20_KO_RepBio1 Light Intensity", "MW_Oct2023_Naa20_KO_RepBio1 Heavy Intensity"]
-  cols2keep: !!seq # columns you'd like to see in the output
+    - ["MW_Oct2023_Naa20_KO_RepBio1 Light Intensity", "MW_Oct2023_Naa20_KO_RepBio2 Heavy Intensity"]
+    - ["MW_Oct2023_Naa20_KO_RepBio2 Light Intensity", "MW_Oct2023_Naa20_KO_RepBio2 Heavy Intensity"]
+    - ["MW_Oct2023_Nbr1_KO_RepBio1 Light Intensity",	"MW_Oct2023_Nbr1_KO_RepBio1 Heavy Intensity"]
+  cols2keep: !!seq # columns you'd like to see in the output - seqcol will be added automatically as well as ratio stats
     - 'Protein'
     - 'Start'
     - 'Protein ID'
