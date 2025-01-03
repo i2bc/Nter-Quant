@@ -3,6 +3,8 @@
 # GPL v3 License
 #
 # Copyright (c) 2024 I2BC (https://www.i2bc.paris-saclay.fr/)
+# This script was written for Thierry Meinnel's team as part 
+# of the MassSpec project.
 #
 # Licensed under the GPL v3 License. As such, it requires that
 # derivative works also be open-source under the same license.
@@ -10,7 +12,18 @@
 # https://choosealicense.com/licenses/gpl-3.0/
 
 """
-Needs: python3 (tested with v3.12), pandas (tested with v2.2.3) and numpy (tested with v2.1.3)
+This is the main script of the MassSpec project.
+
+Usage:
+`python3 this_script.py -h` for details
+arguments can be passed direcly:
+- via CLI at execution
+- via GUI if input isn't given
+
+Requirements: 
+- python3 (tested with v3.12)
+- pandas (tested with v2.2.3)
+- numpy (tested with v2.1.3)
 """
 
 import os
@@ -20,6 +33,8 @@ import logging
 from itertools import combinations
 import numpy as np
 import pandas as pd
+import tkinter as tk
+from user_input import ColumnSelectorApp
 
 # Set up logger
 logger = logging.getLogger(__name__)
@@ -49,7 +64,7 @@ def parse_arguments() -> argparse.Namespace:
         "--input_file",
         help="absolute or relative path to the combined_ion_label_quant.tsv file",
         type=str,
-        default="data/combined_ion_label_quant.tsv",
+        default=None,
     )
     parser.add_argument(
         "-o",
@@ -180,30 +195,40 @@ def main(myfile: str, outdir: str) -> None:
     Returns:
         None
     """
-    seqcol: str = 'Peptide Sequence'
-    protidcol: str = 'Protein'
-    samplecol_suffixes: list[str] = ['Light Intensity', 'Heavy Intensity']
-    cols2keep: list[str] = ['Protein', 'Start', 'Protein ID', 'Entry Name', 'Gene',
-                            'Protein Description', 'Mapped Genes', 'Mapped Proteins']
 
+    if not myfile:
+        root = tk.Tk()
+        app = ColumnSelectorApp(root)
+        root.mainloop()
+        df = app.df
+        seqcol = app.seq_column
+        protidcol = app.protid_column
+        cols2keep = app.columns_to_keep
+        sample_pairs = app.pairs
+    else:
+        seqcol: str = 'Peptide Sequence'
+        protidcol: str = 'Protein'
+        samplecol_suffixes: list[str] = ['Light Intensity', 'Heavy Intensity']
+        cols2keep: list[str] = ['Protein', 'Start', 'Protein ID', 'Entry Name', 'Gene',
+                                'Protein Description', 'Mapped Genes', 'Mapped Proteins']
 
-    ####################################################
-    # Step 0 - Read input file
-    df = read_tsv(myfile)
+        ####################################################
+        # Step 0 - Read input file
+        df = read_tsv(myfile)
+
+        # 1. identify sample columns (finish with one of the terms in sample_suffixes list)
+        samples = get_sample_columns(df.columns.to_list(), samplecol_suffixes)
+        if len(samples)%2 != 0:
+            logger.error("Identified an uneven number of sample columns: %s", samples)
+            raise AssertionError(f"Identified an uneven number of sample columns: {samples}")
+
+        # 2. find matching light/heavy columns (assumption: all light then all heavy
+        #    columns are listed and in the same order)
+        sample_pairs = get_sample_pair_columns(samples)
 
 
     ####################################################
     # Step 1 - Calculate light fraction
-
-    # 1. identify sample columns (finish with one of the terms in sample_suffixes list)
-    samples = get_sample_columns(df.columns.to_list(), samplecol_suffixes)
-    if len(samples)%2 != 0:
-        logger.error("Identified an uneven number of sample columns: %s", samples)
-        raise AssertionError(f"Identified an uneven number of sample columns: {samples}")
-
-    # 2. find matching light/heavy columns (assumption: all light then all heavy
-    #    columns are listed and in the same order)
-    sample_pairs = get_sample_pair_columns(samples)
 
     # 3. calculate ratio light/(light+heavy)
     #    _if light or heavy is missing, replace with 0; if both are missing, leave NaN_
@@ -264,8 +289,8 @@ def main(myfile: str, outdir: str) -> None:
     os.makedirs(outdir, exist_ok=True)
 
     # put interesting columns first
-    important_columns = ['Group','Peptide Sequence','Modified Peptide', 'Start', 'Protein'] +\
-          ratiocols + samples
+    important_columns = ['Group'] + cols2keep +\
+          ratiocols + [pp for p in sample_pairs for pp in p]
     for i,colname in enumerate(important_columns):
         df.insert(i, colname, df.pop(colname))
     logger.debug("Reorder columns: ok")
