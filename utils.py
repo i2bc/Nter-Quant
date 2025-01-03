@@ -1,0 +1,284 @@
+#! python3
+
+# GPL v3 License
+#
+# Copyright (c) 2024 I2BC (https://www.i2bc.paris-saclay.fr/)
+# This script was written for Thierry Meinnel's team as part
+# of the MassSpec project.
+#
+# Licensed under the GPL v3 License. As such, it requires that
+# derivative works also be open-source under the same license.
+# See the LICENSE file for details.
+# https://choosealicense.com/licenses/gpl-3.0/
+
+"""
+Accessory function within the MassSpec project
+"""
+
+import os
+import logging
+import argparse
+import math
+from itertools import combinations
+import tkinter as tk
+import numpy as np
+import yaml
+import pandas as pd
+
+# import custom modules
+import gui
+
+# Set up logger
+logger = logging.getLogger(__name__)
+print(logger.getEffectiveLevel())
+
+
+def compute_ratios(df: pd.DataFrame, column_pairs: list[tuple[str]]) -> pd.DataFrame:
+    """Compute ratio between column pairs of a dataframe as a/(a+b) for [(a,b)]
+    If both a and b are NaN, return NaN, else replace NaN by 0
+    """
+    logging.info("Computing ratios...")
+    ratios = pd.DataFrame()
+    for l, h in column_pairs:
+        new_name = l.replace("Light Intensity", "")
+        ratios[new_name] = df[l].fillna(0) / (df[[l, h]].sum(axis=1))
+    return ratios
+
+
+def is_prefix(p1: str, p2: str) -> bool:
+    """Check if 2 strings are substrings of each other"""
+    return p2.startswith(p1) or p1.startswith(p2)
+
+
+def group_sequences(df: pd.DataFrame, groupby: str, seqcol: str) -> pd.DataFrame:
+    """Group dataframe by 'groupby' column and use 'seqcol' column fine tune
+    the groups by matching string prefix
+    """
+    #    Condititions:
+    #      - protein column has to match (i.e. same protein id)
+    #      - identical Nter (i.e. one is a subset of the other)
+    logging.info("Grouping peptides according to Nter & protein id...")
+    groups = pd.DataFrame(index=df.index, columns=["Group"])
+    counter = 1
+    max_print = 10
+    for protein, protein_group in df.groupby(groupby):
+        if protein_group.shape[0] < 2:
+            if counter < max_print:
+                logging.debug("%s - single, groupid: %d", protein, counter)
+            for i in protein_group.index:
+                groups.loc[i, "Group"] = counter
+                counter += 1
+        else:
+            pairs = list(combinations(protein_group.index.to_list(), 2))
+            for i, j in pairs:
+                if is_prefix(df.loc[i, seqcol], df.loc[j, seqcol]):
+                    if not math.isnan(groups.loc[i, "Group"]):
+                        groups.loc[j, "Group"] = groups.loc[i, "Group"]
+                    elif not math.isnan(groups.loc[j, "Group"]):
+                        groups.loc[i, "Group"] = groups.loc[j, "Group"]
+                    else:
+                        groups.loc[i, "Group"] = counter
+                        groups.loc[j, "Group"] = counter
+                        counter += 1
+            for i in protein_group.index:
+                if math.isnan(groups.loc[i, "Group"]):
+                    groups.loc[i, "Group"] = counter
+                    counter += 1
+            if counter < max_print:
+                logging.debug(
+                    "%s - multiple with same protid %d, nb groups: %s",
+                    protein,
+                    protein_group.shape[0],
+                    len(groups.loc[protein_group.index].Group.unique()),
+                )
+    logging.info("Found a total of %d groups", len(groups.Group.unique()))
+    return groups
+
+
+def define_aggr_dict(
+    seqcol: str, ratiocols: list[str], cols2keep: list[str]
+) -> dict[str, pd.NamedAgg]:
+    """seqcol is the column used to count occurences, ratiocols are subject to average
+    std, ste and counts calculations, any column names in cols2keep are added as unique
+    occurences
+    """
+    agg_dict = {}
+    agg_dict["Peptide Sequence"] = pd.NamedAgg(
+        column=seqcol, aggfunc=lambda x: x.loc[x.str.len().idxmax()]
+    )
+    agg_dict["Count"] = pd.NamedAgg(column=seqcol, aggfunc="size")
+    for col in ratiocols:
+        # with .dropna() we exclude lines with no value for light and heavy
+        agg_dict[f"Mean {col}"] = pd.NamedAgg(
+            column=col, aggfunc=lambda x: x.dropna().mean()
+        )
+        agg_dict[f"SD {col}"] = pd.NamedAgg(
+            column=col, aggfunc=lambda x: x.dropna().std()
+        )
+        agg_dict[f"N {col}"] = pd.NamedAgg(
+            column=col, aggfunc=lambda x: x.dropna().count()
+        )
+        agg_dict[f"SE {col}"] = pd.NamedAgg(
+            column=col, aggfunc=lambda x: x.dropna().std() / np.sqrt(x.dropna().count())
+        )
+    for col in cols2keep:
+        agg_dict[col] = pd.NamedAgg(
+            column=col, aggfunc=lambda x: ", ".join(map(str, x.unique()))
+        )
+    return agg_dict
+
+
+def get_elements_with_suffix(element_list: list[str], suffixes: list[str]) -> list[str]:
+    """Identify all elements in a list matching any of the suffixes provided"""
+    samples = [s for s in element_list if any(map(s.endswith, suffixes))]
+    return samples
+
+
+def longest_common_prefix(str1: str, str2: str) -> str:
+    """Function to find the longest common prefix between two strings"""
+    str1 = str1.lower()
+    str2 = str2.lower()
+    i = 0
+    while i < len(str1) and i < len(str2) and str1[i] == str2[i]:
+        i += 1
+    return str1[:i]
+
+
+def find_best_matching_pairs(
+    element_list: list[str], min_nb_match: int = 0
+) -> list[tuple[str]]:
+    """Function to find the best matching pairs within a list of strings"""
+    logger.debug(
+        "Trying to pairwise match these elements:\n%s", ", ".join(element_list)
+    )
+    pairwise_matches = []
+    for i, j in combinations(element_list, 2):
+        common_prefix = longest_common_prefix(i, j)
+        pairwise_matches.append((i, j, common_prefix, len(common_prefix)))
+    pairwise_matches.sort(key=lambda x: x[3], reverse=True)
+    already_attributed = set()
+    pairs = []
+    for match in pairwise_matches:
+        if match[3] <= min_nb_match:
+            continue
+        if match[0] in already_attributed or match[1] in already_attributed:
+            continue
+        pairs.append((match[0], match[1]))
+        already_attributed.add(match[0])
+        already_attributed.add(match[1])
+    logger.debug("Matched elements:\n%s", ", ".join([" + ".join(p) for p in pairs]))
+    logger.debug(
+        "Unmatched elements:\n%s",
+        ", ".join(set(element_list).difference(already_attributed)),
+    )
+    return pairs
+
+
+#### Functions to read input #####
+
+
+def read_table(myfile: str, sep: str) -> pd.DataFrame:
+    """Read a table file as dataframe"""
+    logger.info("Reading %s", myfile)
+    try:
+        df = pd.read_csv(myfile, low_memory=False, sep=sep)
+        # low_memory=False to handle DtypeWarning: mixed types in column
+    except:
+        logger.exception("Error reading input file %s", myfile)
+        raise
+    logger.debug("\n%s", df.head(n=3))
+    return df
+
+
+def read_config_file(config_path: str = "config.yaml") -> dict:
+    """Reads the configuration file if it exists."""
+    if os.path.exists(config_path):
+        try:
+            with open(config_path, "r", encoding="utf-8") as file:
+                return yaml.safe_load(file)
+        except:
+            logger.exception("Error when reading %s", config_path)
+            raise
+    return {}
+
+
+def parse_cli_args() -> argparse.Namespace:
+    """Parse command line arguments."""
+
+    parser = argparse.ArgumentParser(
+        description=os.path.abspath(__file__)
+        + " [-i /path/to/combined_ion_label_quant.tsv -o /path/to/outdir]"
+    )
+    parser.add_argument(
+        "-i", "--input_file", type=str, help="Input file path", default=None
+    )
+    parser.add_argument(
+        "-o", "--outdir", type=str, help="Output directory path", default=None
+    )
+
+    return parser.parse_args()
+
+
+def run_gui() -> dict:
+    """Display GUI to get missing inputs from the user."""
+    root = tk.Tk()
+    app = gui.ColumnSelectorApp(root)
+    root.mainloop()
+
+    info = {}
+    info["df"] = app.df
+    info["seqcol"] = app.seq_column
+    info["protidcol"] = app.protid_column
+    info["cols2keep"] = app.columns_to_keep
+    info["sample_pairs"] = app.pairs
+
+    return info
+
+
+def get_input() -> dict:
+    """Fetch and read input from multiple sources, priority order CLI > config > GUI"""
+    config = read_config_file("config.yaml")
+    args = parse_cli_args()
+    # CLI > config > GUI
+    input_file = args.input_file or (
+        config and config.get("input_file")
+    )  # Prefer CLI args over config
+    outdir = (
+        args.outdir or (config and config.get("outdir")) or "results/"
+    )  # Prefer CLI args over config
+
+    if not input_file or not os.path.exists(input_file):
+        info = run_gui()
+    else:
+        df = read_table(input_file, sep="\t")
+        if not config.get("sample_pairs"):
+            sample_col_suffixes = ["Light Intensity", "Heavy Intensity"]
+            samples = get_elements_with_suffix(
+                df.columns.to_list(), sample_col_suffixes
+            )
+            config["sample_pairs"] = find_best_matching_pairs(samples, min_nb_match=0)
+        info = {}
+        info["df"] = df
+        for k, v in config.items():
+            if k != "columns" and not info.get(k):
+                info[k] = v
+            if k == "columns":
+                for kk, vv in v.items():
+                    if not info.get(kk):
+                        info[kk] = vv
+
+    if (
+        not info.get("seqcol")
+        or not info.get("protidcol")
+        or not info.get("sample_pairs")
+    ):
+        logger.debug("info:\n%s", "\n".join([f"{k}: {v}" for k, v in info.items()]))
+        logger.error(
+            "Missing information. Not enough information to proceed."
+            + "Missing seqcol, protidcol or sample_pairs"
+        )
+        raise ValueError("Missing information")
+
+    if not info["outdir"]:
+        info["outdir"] = outdir
+    return info
