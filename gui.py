@@ -44,6 +44,7 @@ class ColumnSelectorApp:
         self.frames = {}  # frame objects
         self.frame_names = []
         self.fields = {}
+        self.column_choice = []
 
         self.run_step1()
 
@@ -156,9 +157,10 @@ class ColumnSelectorApp:
         label_value.pack(pady=10)
 
         self.fields[key] = tk.Listbox(self.frames[key], selectmode=tk.MULTIPLE)
-        for column in self.df.columns:
-            if column == self.seq_column:
-                continue
+        self.column_choice = [
+            column for column in self.df.columns if column != self.seq_column
+        ]
+        for column in self.column_choice:
             self.fields[key].insert(tk.END, column)
         self.fields[key].pack(padx=10, pady=10, fill=tk.BOTH, expand=True)
 
@@ -270,9 +272,7 @@ class ColumnSelectorApp:
         """Read & check columns_to_keep field"""
         selected = self.fields["columns_to_keep"].curselection()
         if selected:
-            self.columns_to_keep = [
-                self.df.columns[s] for s in selected
-            ]  # Get the selected columns
+            self.columns_to_keep = [self.column_choice[s] for s in selected]
         else:
             messagebox.showwarning(
                 "Input Warning", "No column was specified, proceeding without"
