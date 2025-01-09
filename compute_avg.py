@@ -30,6 +30,8 @@ import os
 import time
 import logging
 import pandas as pd
+import openpyxl
+from openpyxl.styles import Border, Side, NamedStyle
 
 # import custom modules
 import utils
@@ -100,6 +102,10 @@ def main(
     aggregated_df = (
         df.groupby(["Group"]).agg(**agg_dict).reset_index().set_index("Group")
     )
+
+    for col in aggregated_df.columns:
+        if col.startswith("SD "):
+            aggregated_df.drop([col], axis=1, inplace=True)
     logging.debug("Aggregation: ok")
 
     # 3. rename columns so that we have MultiIndex columns
@@ -141,7 +147,64 @@ def main(
     df.to_csv(
         os.path.join(outdir, "combined_ion_label_quant.tsv"), sep="\t", index=False
     )
-    aggregated_df.to_excel(os.path.join(outdir, "combined_ion_label_quant_aggr.xlsx"))
+
+    # sample columns are  groups of 4
+    # detect idx of sample columns
+    mean_columns = []
+    se_columns = []
+    for group in aggregated_df.columns.get_level_values(0).unique():
+        try:
+            col_idx = aggregated_df.columns.get_loc((group, "Mean"))
+            mean_columns.append(col_idx)
+        except KeyError:
+            pass
+        try:
+            col_idx = aggregated_df.columns.get_loc((group, "SE"))
+            se_columns.append(col_idx)
+        except KeyError:
+            pass
+
+    logging.debug(
+        "mean_columns: %s, %s", mean_columns, aggregated_df.columns[mean_columns]
+    )
+    logging.debug("se_columns: %s, %s", se_columns, aggregated_df.columns[se_columns])
+    thick_border = Border(left=Side(border_style="thick", color="000000"))
+    percentage_style = NamedStyle(name="percentage_style", number_format="0.00%")
+    float_style = NamedStyle(name="float_style", number_format="0.00")
+
+    with pd.ExcelWriter(
+        os.path.join(outdir, "combined_ion_label_quant_aggr.xlsx"),
+    ) as writer:
+        aggregated_df.to_excel(writer, index=1, sheet_name="Aggregated_scores")
+
+        # Access the openpyxl workbook and worksheet
+        workbook = writer.book
+        worksheet = workbook["Aggregated_scores"]
+
+        for row in range(3, len(aggregated_df) + 1 + 3):
+            # len(df) + 1 = total num of elements with +1 because range excludes the last element,
+            # except that in excel, headers also count in the number of rows,
+            # we have multiheader of 2 levels for cols
+            # + a header of index which takes up a third line
+            # so => +3
+            for col in mean_columns:
+                cell = worksheet.cell(
+                    row=row, column=col + 1 + 1
+                )  # +1 because of index, +1 because count starts at 1
+                cell.border = thick_border
+                cell.style = percentage_style
+                logging.debug("cell avg: %s, %s", cell.style, cell.border)
+            for col in se_columns:
+                cell = worksheet.cell(row=row, column=col + 1 + 1)
+                cell.style = float_style
+                logging.debug("cell se: %s", cell.style)
+
+    # aggregated_df.to_excel(
+    #     os.path.join(outdir, "combined_ion_label_quant_aggr.xlsx"),
+    #     float_format="%.2f",
+    #     merge_cells=True,
+    #     engine="openpyxl",
+    # )
     logging.info("Done!")
 
 
@@ -160,5 +223,5 @@ if __name__ == "__main__":
 
     except:
         logging.exception("Something went wrong...")
-        time.sleep(30)
+        # time.sleep(30)
         raise
