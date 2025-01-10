@@ -19,7 +19,9 @@ import os
 import logging
 import argparse
 import math
-from itertools import combinations
+import re
+from itertools import combinations, compress, count
+from operator import ne
 import tkinter as tk
 import numpy as np
 import yaml
@@ -52,7 +54,7 @@ def compute_ratios(df: pd.DataFrame, column_pairs: list[tuple[str]]) -> pd.DataF
         if not is_numeric_column(df, l) or not is_numeric_column(df, h):
             logger.warning("Columns %s and/or %s are not numeric", l, h)
             continue
-        new_name = l.replace("Light Intensity", "")
+        new_name = l.replace("Light Intensity", "").strip()
         ratios[new_name] = df[l].fillna(0) / (df[[l, h]].sum(axis=1))
     return ratios
 
@@ -118,7 +120,7 @@ def define_aggr_dict(
     occurences
     """
     agg_dict = {}
-    agg_dict["Peptide Sequence"] = pd.NamedAgg(
+    agg_dict["Longest Common Peptide Sequence"] = pd.NamedAgg(
         column=seqcol, aggfunc=lambda x: x.loc[x.str.len().idxmax()]
     )
     agg_dict["Count"] = pd.NamedAgg(column=seqcol, aggfunc="size")
@@ -246,8 +248,28 @@ def run_gui() -> dict:
     info["protidcol"] = app.protid_column
     info["cols2keep"] = app.columns_to_keep
     info["sample_pairs"] = app.pairs
+    info["replicates"] = app.replicates
 
     return info
+
+
+def find_longest_common_prefix(chain1: str, chain2: str) -> str:
+    """Find longest common prefix of 2 strings"""
+    return chain1[: next(compress(count(), map(ne, chain1, chain2)))]
+
+
+def find_replicates(column_pairs: list[list[str]]) -> list[list]:
+    """Find replicates within column pairs"""
+    # assuming replicate names are identical except for number at end
+    matchup = {}
+    for p1, p2 in column_pairs:
+        common_name = find_longest_common_prefix(p1, p2).strip()
+        res = re.search(r"^(.*\D)[\d]+$", common_name)
+        if res:
+            if res.groups(0)[0] not in matchup:
+                matchup[res.groups(0)[0]] = []
+            matchup[res.groups(0)[0]].append(common_name)
+    return matchup.values()
 
 
 def get_input() -> dict:
@@ -272,16 +294,20 @@ def get_input() -> dict:
                 df.columns.to_list(), sample_col_suffixes
             )
             config["sample_pairs"] = find_best_matching_pairs(samples, min_nb_match=0)
+        if not config.get("replicates"):
+            # assuming replicate names are identical except for number at end
+            config["replicates"] = find_replicates(config.get("sample_pairs"))
         info = {}
         info["df"] = df
         for k, v in config.items():
             if k != "columns" and not info.get(k):
                 info[k] = v
             if k == "columns":
-                for kk, vv in v.items():
+                for kk, v2 in v.items():
                     if not info.get(kk):
-                        info[kk] = vv
+                        info[kk] = v2
 
+    # check important args are specified
     if (
         not info.get("seqcol")
         or not info.get("protidcol")
@@ -294,6 +320,37 @@ def get_input() -> dict:
         )
         raise ValueError("Missing information")
 
+    # check output is specified
     if not info.get("outdir"):
         info["outdir"] = outdir
+
+    # check if columns are in df:
+    if info.get("seqcol") not in info.get("df").columns:
+        logger.debug("seqcol '%s' not found in tsv column headers", info.get("seqcol"))
+        logger.error(
+            "Wrong sequence column name given. Not enough information to proceed."
+        )
+        raise ValueError(f"'{info.get('seqcol')}' not found in input file headers")
+    if info.get("protidcol") not in info.get("df").columns:
+        logger.debug(
+            "protidcol '%s' not found in tsv column headers", info.get("protidcol")
+        )
+        logger.error(
+            "Wrong protein id column name given. Not enough information to proceed."
+        )
+        raise ValueError(f"'{info.get('protidcol')}' not found in input file headers")
+    for col in info.get("cols2keep", []):
+        if col not in info.get("df").columns:
+            info.get("cols2keep").remove(col)
+            logger.warning(
+                "column '%s' not found in tsv column headers, ignoring it", col
+            )
+    for col1, col2 in info.get("sample_pairs", []):
+        if col1 not in info.get("df").columns or col2 not in info.get("df").columns:
+            info.get("sample_pairs").remove([col1, col2])
+            logger.warning(
+                "column pair '%s','%s' not found in tsv column headers, ignoring them",
+                col1,
+                col2,
+            )
     return info

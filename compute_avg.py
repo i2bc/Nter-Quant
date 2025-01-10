@@ -29,25 +29,44 @@ Requirements:
 import os
 import time
 import logging
+import numpy as np
 import pandas as pd
+import colorlog
 import openpyxl
 from openpyxl.styles import Border, Side, NamedStyle
 
 # import custom modules
 import utils
 
-# Set up logger
 # change logger level here: DEBUG, INFO, WARNING, ERROR, CRITICAL
+LOGLEVEL = logging.INFO
+
+formatter = colorlog.ColoredFormatter(
+    "%(log_color)s%(levelname)-8s%(reset)s %(message)s",
+    datefmt=None,
+    log_colors={
+        "DEBUG": "blue",
+        "INFO": "green",
+        "WARNING": "yellow",
+        "ERROR": "red",
+        "CRITICAL": "bold_red",
+    },
+)
+
+stream_handler = logging.StreamHandler()
+stream_handler.setFormatter(formatter)
+
+# Set up logger
 logging.basicConfig(
-    level=logging.DEBUG,
+    level=LOGLEVEL,
     format="[%(asctime)s] %(levelname)s :: %(message)s",
     datefmt="%Y-%m-%d %H:%M:%S",
-    handlers=[logging.StreamHandler()],  # This writes logs to the console
+    handlers=[stream_handler],
 )
 
 # Now, add a file handler manually
 file_handler = logging.FileHandler("execution_history.log", mode="w")
-file_handler.setLevel(logging.DEBUG)  # Set the file handler to DEBUG level as well
+file_handler.setLevel(LOGLEVEL)
 file_handler.setFormatter(
     logging.Formatter("[%(asctime)s] %(levelname)s :: %(message)s", "%Y-%m-%d %H:%M:%S")
 )
@@ -62,6 +81,7 @@ def main(
     protidcol: str,
     seqcol: str,
     sample_pairs: list,
+    replicates: list,
     cols2keep: list = [],
 ) -> None:
     """Main function of this script. Runs 3 main steps:
@@ -97,11 +117,26 @@ def main(
     #    SE: Standard error over all peptides (SD/sqrt(N))
     logging.info("Aggregating groups...")
 
+    # add by default protein id and start to cols2keep
+    cols2keepifpresent = ["Protein", "Start"]
+    to_rm = set()
+    for col in cols2keepifpresent:
+        if col in df.columns:
+            if col in cols2keep:
+                cols2keep.remove(col)
+            cols2keep.insert(0, col)
+        else:
+            to_rm.add(col)
+    for col in to_rm:
+        cols2keepifpresent.remove(col)
+
     agg_dict = utils.define_aggr_dict(seqcol, ratiocols, cols2keep)
 
     aggregated_df = (
         df.groupby(["Group"]).agg(**agg_dict).reset_index().set_index("Group")
     )
+    for i, colname in enumerate(cols2keepifpresent):
+        aggregated_df.insert(i + 2, colname, aggregated_df.pop(colname))
 
     for col in aggregated_df.columns:
         if col.startswith("SD "):
@@ -129,6 +164,41 @@ def main(
                 new_columns.append(("", col))
     aggregated_df.columns = pd.MultiIndex.from_tuples(new_columns)
     logging.debug("Renaming columns: ok")
+
+    # create second aggregation df with replicates averaged
+    idx = np.where(aggregated_df.columns.get_level_values(1) == "Mean")[0][0]
+    averaged_df = aggregated_df.iloc[:, :idx]
+    for group in replicates:
+        group_name = (
+            utils.find_longest_common_prefix(group[0], group[1])
+            if len(group) > 1
+            else group[0]
+        )
+        group_columns = aggregated_df.columns[
+            np.isin(aggregated_df.columns.get_level_values(0), group)
+        ]
+        mean_columns = group_columns[group_columns.get_level_values(1) == "Mean"]
+        se_columns = group_columns[group_columns.get_level_values(1) == "SE"]
+        n_columns = group_columns[group_columns.get_level_values(1) == "N"]
+
+        # Calculate the mean over the "RepBio" levels for Mean, SE, and N columns
+        averaged_df[(group_name, "Mean (avg)")] = aggregated_df[mean_columns].mean(
+            axis=1
+        )
+        averaged_df[(group_name, "N (avg)")] = aggregated_df[n_columns].mean(axis=1)
+        averaged_df[(group_name, "SE (avg)")] = aggregated_df[se_columns].mean(axis=1)
+    averaged_df = pd.concat(
+        [
+            averaged_df,
+            aggregated_df.iloc[
+                :,
+                np.where(
+                    aggregated_df.columns.get_level_values(0) == "Other information"
+                )[0],
+            ],
+        ],
+        axis=1,
+    )
 
     ####################################################
     # Step 3 - Write results to file
@@ -163,13 +233,16 @@ def main(
             se_columns.append(col_idx)
         except KeyError:
             pass
+    last_sampl_col = max(se_columns)
 
-    logging.debug(
-        "mean_columns: %s, %s", mean_columns, aggregated_df.columns[mean_columns]
-    )
-    logging.debug("se_columns: %s, %s", se_columns, aggregated_df.columns[se_columns])
     thick_border = Border(left=Side(border_style="thick", color="000000"))
-    percentage_style = NamedStyle(name="percentage_style", number_format="0.00%")
+    thick_border_header = Border(
+        left=Side(border_style="thick", color="000000"),
+        right=Side(border_style="thin", color="000000"),
+        bottom=Side(border_style="thin", color="000000"),
+        top=Side(border_style="thin", color="000000"),
+    )
+    percentage_style = NamedStyle(name="percentage_style", number_format="0.0%")
     float_style = NamedStyle(name="float_style", number_format="0.00")
 
     with pd.ExcelWriter(
@@ -177,34 +250,97 @@ def main(
     ) as writer:
         aggregated_df.to_excel(writer, index=1, sheet_name="Aggregated_scores")
 
-        # Access the openpyxl workbook and worksheet
-        workbook = writer.book
-        worksheet = workbook["Aggregated_scores"]
+        worksheet = writer.book["Aggregated_scores"]
+        for r in range(1, 4):
+            for col in mean_columns:
+                cell = worksheet.cell(row=r, column=col + 2)
+                # +1 because of index, +1 because count starts at 1
+                cell.border = thick_border_header
 
-        for row in range(3, len(aggregated_df) + 1 + 3):
+            # thick border for last column in sample columns
+            cell = worksheet.cell(
+                row=r, column=last_sampl_col + 3
+            )  # +3 (index + start @1 + left border of column that comes after)
+            cell.border = thick_border_header
+
+        for r in range(3, len(aggregated_df) + 4):
             # len(df) + 1 = total num of elements with +1 because range excludes the last element,
             # except that in excel, headers also count in the number of rows,
             # we have multiheader of 2 levels for cols
             # + a header of index which takes up a third line
             # so => +3
             for col in mean_columns:
-                cell = worksheet.cell(
-                    row=row, column=col + 1 + 1
-                )  # +1 because of index, +1 because count starts at 1
-                cell.border = thick_border
+                cell = worksheet.cell(row=r, column=col + 2)
+                # +1 because of index, +1 because count starts at 1
                 cell.style = percentage_style
-                logging.debug("cell avg: %s, %s", cell.style, cell.border)
-            for col in se_columns:
-                cell = worksheet.cell(row=row, column=col + 1 + 1)
-                cell.style = float_style
-                logging.debug("cell se: %s", cell.style)
+                cell.border = thick_border
 
-    # aggregated_df.to_excel(
-    #     os.path.join(outdir, "combined_ion_label_quant_aggr.xlsx"),
-    #     float_format="%.2f",
-    #     merge_cells=True,
-    #     engine="openpyxl",
-    # )
+            for col in se_columns:
+                cell = worksheet.cell(row=r, column=col + 2)
+                cell.style = float_style
+
+            # thick border for last column in sample columns
+            cell = worksheet.cell(row=r, column=last_sampl_col + 3)
+            # +3 (index + start @1 + left border of column that comes *after*)
+            cell.border = thick_border
+
+    # identify replicates and compute average
+    averaged_df.to_csv(os.path.join(outdir, "test.csv"))
+    # detect idx of sample columns
+    mean_columns = []
+    se_columns = []
+    for group in averaged_df.columns.get_level_values(0).unique():
+        try:
+            col_idx = averaged_df.columns.get_loc((group, "Mean (avg)"))
+            mean_columns.append(col_idx)
+        except KeyError:
+            pass
+        try:
+            col_idx = averaged_df.columns.get_loc((group, "SE (avg)"))
+            se_columns.append(col_idx)
+        except KeyError:
+            pass
+    last_sampl_col = max(se_columns)
+
+    with pd.ExcelWriter(
+        os.path.join(outdir, "combined_ion_label_quant_avgrep.xlsx"),
+    ) as writer:
+        averaged_df.to_excel(writer, index=1, sheet_name="Averaged_replicates")
+
+        worksheet = writer.book["Averaged_replicates"]
+        for r in range(1, 4):
+            for col in mean_columns:
+                cell = worksheet.cell(row=r, column=col + 2)
+                # +1 because of index, +1 because count starts at 1
+                cell.border = thick_border_header
+
+            # thick border for last column in sample columns
+            cell = worksheet.cell(
+                row=r, column=last_sampl_col + 3
+            )  # +3 (index + start @1 + left border of column that comes after)
+            cell.border = thick_border_header
+
+        for r in range(3, len(averaged_df) + 4):
+            # len(df) + 1 = total num of elements with +1 because range excludes the last element,
+            # except that in excel, headers also count in the number of rows,
+            # we have multiheader of 2 levels for cols
+            # + a header of index which takes up a third line
+            # so => +3
+            for col in mean_columns:
+                cell = worksheet.cell(row=r, column=col + 2)
+                # +1 because of index, +1 because count starts at 1
+                cell.style = percentage_style
+                cell.border = thick_border
+
+            for col in se_columns:
+                cell = worksheet.cell(row=r, column=col + 2)
+                cell.style = float_style
+
+            # thick border for last column in sample columns
+            cell = worksheet.cell(row=r, column=last_sampl_col + 3)
+            # +3 (index + start @1 + left border of column that comes *after*)
+            cell.border = thick_border
+
     logging.info("Done!")
 
 
@@ -218,6 +354,7 @@ if __name__ == "__main__":
             info.get("protidcol"),
             info.get("seqcol"),
             info.get("sample_pairs"),
+            info.get("replicates"),
             cols2keep=info.get("cols2keep"),
         )
 
