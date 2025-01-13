@@ -39,6 +39,11 @@ mamba run -n git git clone https://forge.i2bc.paris-saclay.fr/git/bioi2/ms_meinn
 
 Then
 ```PowerShell
+# Get the current Git commit hash
+commit_hash=$(git rev-parse --short HEAD)
+# Create a version file
+echo "__version__ = '$commit_hash'" > version.py
+
 mamba env create -f env.yaml -p .\env
 # build the exe from the py script - hidden import is added to make sure pyinstaller doesn't forget that module
 mamba run -p .\env pyinstaller --hidden-import "openpyxl.cell._writer" --onefile compute_avg.py

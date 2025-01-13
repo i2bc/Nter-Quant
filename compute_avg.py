@@ -37,6 +37,10 @@ from openpyxl.styles import Border, Side, NamedStyle
 
 # import custom modules
 import utils
+try:
+  from version import __version__
+except:
+  version = None
 
 # change logger level here: DEBUG, INFO, WARNING, ERROR, CRITICAL
 LOGLEVEL = logging.INFO
@@ -73,7 +77,7 @@ file_handler.setFormatter(
 
 # Add the file handler to the root logger
 logging.getLogger().addHandler(file_handler)
-
+logging.info("Running version: %s", __version__)
 
 def main(
     df: pd.DataFrame,
