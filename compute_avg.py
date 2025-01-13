@@ -39,7 +39,7 @@ from openpyxl.styles import Border, Side, NamedStyle
 import utils
 
 # change logger level here: DEBUG, INFO, WARNING, ERROR, CRITICAL
-LOGLEVEL = logging.INFO
+LOGLEVEL = logging.DEBUG
 
 formatter = colorlog.ColoredFormatter(
     "%(log_color)s%(levelname)-8s%(reset)s %(message)s",
