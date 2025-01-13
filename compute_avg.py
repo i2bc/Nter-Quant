@@ -37,10 +37,11 @@ from openpyxl.styles import Border, Side, NamedStyle
 
 # import custom modules
 import utils
+
 try:
-  from version import __version__
+    from version import __version__
 except:
-  version = None
+    version = None
 
 # change logger level here: DEBUG, INFO, WARNING, ERROR, CRITICAL
 LOGLEVEL = logging.INFO
@@ -78,6 +79,7 @@ file_handler.setFormatter(
 # Add the file handler to the root logger
 logging.getLogger().addHandler(file_handler)
 logging.info("Running version: %s", __version__)
+
 
 def main(
     df: pd.DataFrame,
@@ -142,9 +144,6 @@ def main(
     for i, colname in enumerate(cols2keepifpresent):
         aggregated_df.insert(i + 2, colname, aggregated_df.pop(colname))
 
-    for col in aggregated_df.columns:
-        if col.startswith("SD "):
-            aggregated_df.drop([col], axis=1, inplace=True)
     logging.debug("Aggregation: ok")
 
     # 3. rename columns so that we have MultiIndex columns
@@ -189,8 +188,8 @@ def main(
         averaged_df[(group_name, "Mean (avg)")] = aggregated_df[mean_columns].mean(
             axis=1
         )
-        averaged_df[(group_name, "N (avg)")] = aggregated_df[n_columns].mean(axis=1)
         averaged_df[(group_name, "SE (avg)")] = aggregated_df[se_columns].mean(axis=1)
+        averaged_df[(group_name, "N (avg)")] = aggregated_df[n_columns].mean(axis=1)
     averaged_df = pd.concat(
         [
             averaged_df,
@@ -225,7 +224,7 @@ def main(
     # sample columns are  groups of 4
     # detect idx of sample columns
     mean_columns = []
-    se_columns = []
+    n_columns = []
     for group in aggregated_df.columns.get_level_values(0).unique():
         try:
             col_idx = aggregated_df.columns.get_loc((group, "Mean"))
@@ -233,11 +232,11 @@ def main(
         except KeyError:
             pass
         try:
-            col_idx = aggregated_df.columns.get_loc((group, "SE"))
-            se_columns.append(col_idx)
+            col_idx = aggregated_df.columns.get_loc((group, "N"))
+            n_columns.append(col_idx)
         except KeyError:
             pass
-    last_sampl_col = max(se_columns)
+    last_sampl_col = max(n_columns)
 
     thick_border = Border(left=Side(border_style="thick", color="000000"))
     thick_border_header = Border(
@@ -279,7 +278,7 @@ def main(
                 cell.style = percentage_style
                 cell.border = thick_border
 
-            for col in se_columns:
+            for col in n_columns:
                 cell = worksheet.cell(row=r, column=col + 2)
                 cell.style = float_style
 
@@ -290,7 +289,7 @@ def main(
 
     # detect idx of sample columns
     mean_columns = []
-    se_columns = []
+    n_columns = []
     for group in averaged_df.columns.get_level_values(0).unique():
         try:
             col_idx = averaged_df.columns.get_loc((group, "Mean (avg)"))
@@ -298,11 +297,11 @@ def main(
         except KeyError:
             pass
         try:
-            col_idx = averaged_df.columns.get_loc((group, "SE (avg)"))
-            se_columns.append(col_idx)
+            col_idx = averaged_df.columns.get_loc((group, "N (avg)"))
+            n_columns.append(col_idx)
         except KeyError:
             pass
-    last_sampl_col = max(se_columns)
+    last_sampl_col = max(n_columns)
 
     with pd.ExcelWriter(
         os.path.join(outdir, "combined_ion_label_quant_avgrep.xlsx"),
@@ -334,7 +333,7 @@ def main(
                 cell.style = percentage_style
                 cell.border = thick_border
 
-            for col in se_columns:
+            for col in n_columns:
                 cell = worksheet.cell(row=r, column=col + 2)
                 cell.style = float_style
 

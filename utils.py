@@ -129,14 +129,14 @@ def define_aggr_dict(
         agg_dict[f"Mean {col}"] = pd.NamedAgg(
             column=col, aggfunc=lambda x: x.dropna().mean()
         )
-        agg_dict[f"SD {col}"] = pd.NamedAgg(
-            column=col, aggfunc=lambda x: x.dropna().std()
+        # agg_dict[f"SD {col}"] = pd.NamedAgg(
+        #     column=col, aggfunc=lambda x: x.dropna().std()
+        # )
+        agg_dict[f"SE {col}"] = pd.NamedAgg(
+            column=col, aggfunc=lambda x: x.dropna().std() / np.sqrt(x.dropna().count())
         )
         agg_dict[f"N {col}"] = pd.NamedAgg(
             column=col, aggfunc=lambda x: x.dropna().count()
-        )
-        agg_dict[f"SE {col}"] = pd.NamedAgg(
-            column=col, aggfunc=lambda x: x.dropna().std() / np.sqrt(x.dropna().count())
         )
     for col in cols2keep:
         agg_dict[col] = pd.NamedAgg(
