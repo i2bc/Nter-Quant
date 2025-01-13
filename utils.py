@@ -239,6 +239,7 @@ def parse_cli_args() -> argparse.Namespace:
 def run_gui() -> dict:
     """Display GUI to get missing inputs from the user."""
     root = tk.Tk()
+    root.title("MS input prompt")
     app = gui.ColumnSelectorApp(root)
     root.mainloop()
 

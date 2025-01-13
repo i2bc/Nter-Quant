@@ -39,7 +39,7 @@ from openpyxl.styles import Border, Side, NamedStyle
 import utils
 
 # change logger level here: DEBUG, INFO, WARNING, ERROR, CRITICAL
-LOGLEVEL = logging.DEBUG
+LOGLEVEL = logging.INFO
 
 formatter = colorlog.ColoredFormatter(
     "%(log_color)s%(levelname)-8s%(reset)s %(message)s",
@@ -284,8 +284,6 @@ def main(
             # +3 (index + start @1 + left border of column that comes *after*)
             cell.border = thick_border
 
-    # identify replicates and compute average
-    averaged_df.to_csv(os.path.join(outdir, "test.csv"))
     # detect idx of sample columns
     mean_columns = []
     se_columns = []
