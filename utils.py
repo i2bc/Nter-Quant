@@ -139,9 +139,12 @@ def define_aggr_dict(
             column=col, aggfunc=lambda x: x.dropna().count()
         )
     for col in cols2keep:
-        agg_dict[col] = pd.NamedAgg(
-            column=col, aggfunc=lambda x: ", ".join(map(str, x.unique()))
-        )
+        if col.lower() == "start":
+            agg_dict[col] = pd.NamedAgg(column=col, aggfunc=lambda x: x.max())
+        else:
+            agg_dict[col] = pd.NamedAgg(
+                column=col, aggfunc=lambda x: ", ".join(map(str, x.unique()))
+            )
     return agg_dict
 
 

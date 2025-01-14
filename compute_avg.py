@@ -41,7 +41,7 @@ import utils
 try:
     from version import __version__
 except:
-    version = None
+    __version__ = None
 
 # change logger level here: DEBUG, INFO, WARNING, ERROR, CRITICAL
 LOGLEVEL = logging.INFO
@@ -189,7 +189,7 @@ def main(
             axis=1
         )
         averaged_df[(group_name, "SE (avg)")] = aggregated_df[se_columns].mean(axis=1)
-        averaged_df[(group_name, "N (avg)")] = aggregated_df[n_columns].mean(axis=1)
+        averaged_df[(group_name, "N (tot)")] = aggregated_df[n_columns].sum(axis=1)
     averaged_df = pd.concat(
         [
             averaged_df,
@@ -224,11 +224,17 @@ def main(
     # sample columns are  groups of 4
     # detect idx of sample columns
     mean_columns = []
+    se_columns = []
     n_columns = []
     for group in aggregated_df.columns.get_level_values(0).unique():
         try:
             col_idx = aggregated_df.columns.get_loc((group, "Mean"))
             mean_columns.append(col_idx)
+        except KeyError:
+            pass
+        try:
+            col_idx = aggregated_df.columns.get_loc((group, "SE"))
+            se_columns.append(col_idx)
         except KeyError:
             pass
         try:
@@ -238,15 +244,14 @@ def main(
             pass
     last_sampl_col = max(n_columns)
 
-    thick_border = Border(left=Side(border_style="thick", color="000000"))
+    thick_side = Side(border_style="thick", color="000000")
+    thin_side = Side(border_style="thin", color="000000")
     thick_border_header = Border(
-        left=Side(border_style="thick", color="000000"),
-        right=Side(border_style="thin", color="000000"),
-        bottom=Side(border_style="thin", color="000000"),
-        top=Side(border_style="thin", color="000000"),
+        left=thick_side, right=thin_side, bottom=thin_side, top=thin_side
     )
+    thick_border_cell = Border(left=thick_side)
     percentage_style = NamedStyle(name="percentage_style", number_format="0.0%")
-    float_style = NamedStyle(name="float_style", number_format="0.00")
+    int_style = NamedStyle(name="int_style", number_format="0")
 
     with pd.ExcelWriter(
         os.path.join(outdir, "combined_ion_label_quant_aggr.xlsx"),
@@ -276,19 +281,24 @@ def main(
                 cell = worksheet.cell(row=r, column=col + 2)
                 # +1 because of index, +1 because count starts at 1
                 cell.style = percentage_style
-                cell.border = thick_border
-
+                cell.border = thick_border_cell
+            for col in se_columns:
+                cell = worksheet.cell(row=r, column=col + 2)
+                cell.style = percentage_style
             for col in n_columns:
                 cell = worksheet.cell(row=r, column=col + 2)
-                cell.style = float_style
+                cell.style = int_style
 
             # thick border for last column in sample columns
             cell = worksheet.cell(row=r, column=last_sampl_col + 3)
             # +3 (index + start @1 + left border of column that comes *after*)
-            cell.border = thick_border
+            cell.border = thick_border_cell
 
+    ### write averaged output
+    logging.debug("averaged dataframe column types:\n%s", averaged_df.dtypes)
     # detect idx of sample columns
     mean_columns = []
+    se_columns = []
     n_columns = []
     for group in averaged_df.columns.get_level_values(0).unique():
         try:
@@ -297,7 +307,12 @@ def main(
         except KeyError:
             pass
         try:
-            col_idx = averaged_df.columns.get_loc((group, "N (avg)"))
+            col_idx = averaged_df.columns.get_loc((group, "SE (avg)"))
+            se_columns.append(col_idx)
+        except KeyError:
+            pass
+        try:
+            col_idx = averaged_df.columns.get_loc((group, "N (tot)"))
             n_columns.append(col_idx)
         except KeyError:
             pass
@@ -331,16 +346,16 @@ def main(
                 cell = worksheet.cell(row=r, column=col + 2)
                 # +1 because of index, +1 because count starts at 1
                 cell.style = percentage_style
-                cell.border = thick_border
+                cell.border = thick_border_cell
 
-            for col in n_columns:
+            for col in se_columns:
                 cell = worksheet.cell(row=r, column=col + 2)
-                cell.style = float_style
+                cell.style = percentage_style
 
             # thick border for last column in sample columns
             cell = worksheet.cell(row=r, column=last_sampl_col + 3)
             # +3 (index + start @1 + left border of column that comes *after*)
-            cell.border = thick_border
+            cell.border = thick_border_cell
 
     logging.info("Done!")
 
@@ -361,5 +376,5 @@ if __name__ == "__main__":
 
     except:
         logging.exception("Something went wrong...")
-        # time.sleep(30)
+        time.sleep(30)
         raise

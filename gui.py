@@ -22,7 +22,6 @@ import logging
 import utils
 
 # Set up logger
-logging.basicConfig(level=logging.DEBUG)
 logger = logging.getLogger(__name__)
 
 

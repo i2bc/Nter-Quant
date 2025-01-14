@@ -49,6 +49,8 @@ mamba env create -f env.yaml -p .\env
 mamba run -p .\env pyinstaller --hidden-import "openpyxl.cell._writer" --onefile compute_avg.py
 # or directly from the spec file
 mamba run -p .\env pyinstaller .\compute_avg.spec
+# or to make loading and execution quicker, you can use the --onedir option instead of --onefile
+mamba run -p .\env pyinstaller --hidden-import "openpyxl.cell._writer" --onedir compute_avg.py
 ```
 
 The exe will be generated within a `dist` folder and should be executable from any Windows with needing Python installation
