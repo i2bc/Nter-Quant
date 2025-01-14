@@ -177,6 +177,7 @@ def main(
             if len(group) > 1
             else group[0]
         )
+        group_name = f"{group_name} N={len(group)}"
         group_columns = aggregated_df.columns[
             np.isin(aggregated_df.columns.get_level_values(0), group)
         ]
