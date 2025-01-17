@@ -360,7 +360,10 @@ def main(
 
     # put interesting columns first
     important_columns = (
-        ["Group"] + cols2keep + ratiocols + [pp for p in sample_pairs for pp in p]
+        ["Peptide group"]
+        + cols2keep
+        + ratiocols
+        + [pp for p in sample_pairs for pp in p]
     )
     for i, colname in enumerate(important_columns):
         df.insert(i, colname, df.pop(colname))
@@ -401,6 +404,18 @@ def main(
                 )
 
     # aggr sheet
+    column_types = dict(
+        [
+            (col, "percentage")
+            for col in aggregated_df.columns
+            if col[1] in ["SE", "Mean"]
+        ]
+        + [
+            (col, "int")
+            for col in averaged_df.columns
+            if col[1] == "Total peptide number"
+        ]
+    )
     ws = wb.create_sheet(title="Aggregated intensities")
     write_header(ws, aggregated_df.columns.tolist())
     write_content(ws, aggregated_df, column_types=column_types)
@@ -423,9 +438,14 @@ def main(
                 )
 
     # input sheet
-    ws = wb.create_sheet(title="Input data")
+    samplecols = np.concat(list(zip(*sample_pairs)), axis=0)
+    column_types = dict(
+        [(col, "percentage") for col in df.columns if col in ratiocols]
+        + [(col, "float") for col in df.columns if col in samplecols]
+    )
+    ws = wb.create_sheet(title="Individual data")
     write_header(ws, df.columns.tolist())
-    write_content(ws, df)
+    write_content(ws, df, column_types=column_types)
 
     # Remove the default sheet created with the workbook
     if "Sheet" in wb.sheetnames:
