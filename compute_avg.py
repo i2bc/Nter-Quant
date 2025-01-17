@@ -318,7 +318,24 @@ def main(
 
         # Calculate the mean over the "RepBio" levels for Mean, SE, and N columns
         averaged_df[(group_name, "Mean")] = aggregated_df[mean_columns].mean(axis=1)
-        averaged_df[(group_name, "SE")] = aggregated_df[se_columns].mean(axis=1)
+        # averaged_df[(group_name, "SE")] = aggregated_df[se_columns].mean(axis=1)
+        # weighted mean
+        averaged_df[(group_name, "SE")] = pd.concat(
+            [
+                aggregated_df[se_columns[i]] * aggregated_df[n_columns[i]]
+                for i in range(len(se_columns))
+            ],
+            axis=1,
+        ).apply(lambda row: row.sum() if row.notna().any() else np.nan, axis=1)
+        alternate_se = aggregated_df[mean_columns].apply(
+            lambda x: x.dropna().std() / np.sqrt(x.dropna().count()), axis=1
+        )
+        averaged_df[(group_name, "SE")] = averaged_df[(group_name, "SE")].fillna(
+            alternate_se
+        )
+        averaged_df[(group_name, "N values")] = aggregated_df[mean_columns].count(
+            axis=1
+        )
         averaged_df[(group_name, "Total peptide number")] = aggregated_df[
             n_columns
         ].sum(axis=1)
