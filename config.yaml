@@ -6,7 +6,7 @@ columns:
   seqcol: !!str 'Peptide Sequence' # column containing peptide sequence
   protidcol: !!str 'Protein' # column containing protein id
   sample_pairs: !!seq # sample pairs for which fractions are computed
-    - ["MW_Oct2023_Naa20_KO_RepBio1 Light Intensity", "MW_Oct2023_Naa20_KO_RepBio2 Heavy Intensity"]
+    - ["MW_Oct2023_Naa20_KO_RepBio1 Light Intensity", "MW_Oct2023_Naa20_KO_RepBio1 Heavy Intensity"]
     - ["MW_Oct2023_Naa20_KO_RepBio2 Light Intensity", "MW_Oct2023_Naa20_KO_RepBio2 Heavy Intensity"]
     - ["MW_Oct2023_Nbr1_KO_RepBio1 Light Intensity", "MW_Oct2023_Nbr1_KO_RepBio1 Heavy Intensity"]
   cols2keep: !!seq # columns you'd like to see in the output - seqcol will be added automatically as well as ratio stats
@@ -18,3 +18,6 @@ columns:
     - 'Protein Description'
     - 'Mapped Genes'
     - 'Mapped Proteins'
+  replicates: !!seq
+    - ["MW_Oct2023_Naa20_KO_RepBio1", "MW_Oct2023_Naa20_KO_RepBio2"]
+    - ["MW_Oct2023_Nbr1_KO_RepBio1"]

@@ -75,7 +75,7 @@ def group_sequences(df: pd.DataFrame, groupby: str, seqcol: str) -> pd.DataFrame
     if not is_string_column(df, seqcol):
         logger.error("Elements in column %s are not chains of characters", seqcol)
         raise ValueError(f"Elements in column {seqcol} are not chains of characters")
-    groups = pd.DataFrame(index=df.index, columns=["Group"])
+    groups = pd.DataFrame(index=df.index, columns=["Peptide group"])
     counter = 1
     max_print = 10
     for protein, protein_group in df.groupby(groupby):
@@ -83,32 +83,32 @@ def group_sequences(df: pd.DataFrame, groupby: str, seqcol: str) -> pd.DataFrame
             if counter < max_print:
                 logging.debug("%s - single, groupid: %d", protein, counter)
             for i in protein_group.index:
-                groups.loc[i, "Group"] = counter
+                groups.loc[i, "Peptide group"] = counter
                 counter += 1
         else:
             pairs = list(combinations(protein_group.index.to_list(), 2))
             for i, j in pairs:
                 if is_prefix(df.loc[i, seqcol], df.loc[j, seqcol]):
-                    if not math.isnan(groups.loc[i, "Group"]):
-                        groups.loc[j, "Group"] = groups.loc[i, "Group"]
-                    elif not math.isnan(groups.loc[j, "Group"]):
-                        groups.loc[i, "Group"] = groups.loc[j, "Group"]
+                    if not math.isnan(groups.loc[i, "Peptide group"]):
+                        groups.loc[j, "Peptide group"] = groups.loc[i, "Peptide group"]
+                    elif not math.isnan(groups.loc[j, "Peptide group"]):
+                        groups.loc[i, "Peptide group"] = groups.loc[j, "Peptide group"]
                     else:
-                        groups.loc[i, "Group"] = counter
-                        groups.loc[j, "Group"] = counter
+                        groups.loc[i, "Peptide group"] = counter
+                        groups.loc[j, "Peptide group"] = counter
                         counter += 1
             for i in protein_group.index:
-                if math.isnan(groups.loc[i, "Group"]):
-                    groups.loc[i, "Group"] = counter
+                if math.isnan(groups.loc[i, "Peptide group"]):
+                    groups.loc[i, "Peptide group"] = counter
                     counter += 1
             if counter < max_print:
                 logging.debug(
                     "%s - multiple with same protid %d, nb groups: %s",
                     protein,
                     protein_group.shape[0],
-                    len(groups.loc[protein_group.index].Group.unique()),
+                    len(groups.loc[protein_group.index]["Peptide group"].unique()),
                 )
-    logging.info("Found a total of %d groups", len(groups.Group.unique()))
+    logging.info("Found a total of %d groups", len(groups["Peptide group"].unique()))
     return groups
 
 

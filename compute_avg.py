@@ -33,7 +33,7 @@ import numpy as np
 import pandas as pd
 import colorlog
 import openpyxl
-from openpyxl.styles import Border, Side, NamedStyle
+from openpyxl.styles import Border, Side, NamedStyle, Alignment, Font
 
 # import custom modules
 import utils
@@ -81,6 +81,127 @@ logging.getLogger().addHandler(file_handler)
 logging.info("Running version: %s", __version__)
 
 
+def add_to_cell(cell, **kwargs):
+    for k, v in kwargs.items():
+        if k == "border":
+            newparams = {}
+            for param in cell.border.__dict__.keys():
+                if param in v:
+                    newparams[param] = v[param]
+                else:
+                    newparams[param] = eval(f"cell.border.{param}")
+            cell.border = Border(**newparams)
+        if k == "alignment":
+            newparams = {}
+            for param in cell.alignment.__dict__.keys():
+                if param in v:
+                    newparams[param] = v[param]
+                else:
+                    newparams[param] = eval(f"cell.alignment.{param}")
+            cell.alignment = Alignment(**newparams)
+        if k == "number_format":
+            cell.number_format = v
+        if k == "font":
+            newparams = {}
+            for param in cell.font.__dict__.keys():
+                if param in v:
+                    newparams[param] = v[param]
+                else:
+                    newparams[param] = eval(f"cell.font.{param}")
+            cell.font = Font(**newparams)
+
+
+def write_header(ws: openpyxl.worksheet.worksheet, columns: list) -> None:
+    """
+    write header of a dataframe given as list
+    (or list of lists if multilevel) into a worksheet
+    """
+    if isinstance(columns[0], list) or isinstance(columns[0], tuple):
+        columns = list(zip(*columns))
+    else:
+        columns = [columns]
+    # write headers:
+    for r, header in enumerate(columns, start=1):
+        mem = header[0]
+        mem_idx = 1
+        for c, h in enumerate(list(header) + [None], start=1):
+            if h is not None:
+                cell = ws.cell(row=r, column=c, value=h)
+                add_to_cell(
+                    cell,
+                    alignment={
+                        "horizontal": "center",
+                        "wrap_text": True,
+                        "wrapText": True,
+                    },
+                    font={"b": True},
+                    border={
+                        k: Side(border_style="thin", color="000000")
+                        for k in ["bottom", "left", "right", "top"]
+                    },
+                )
+                if r == len(columns):
+                    add_to_cell(
+                        cell,
+                        border={"bottom": Side(border_style="thick", color="000000")},
+                    )
+            if h != mem:
+                if c - 1 - mem_idx > 1:
+                    start_coord = ws.cell(row=r, column=mem_idx).coordinate
+                    end_coord = ws.cell(row=r, column=c - 1).coordinate
+                    ws.merge_cells(f"{start_coord}:{end_coord}")
+                mem = h
+                mem_idx = c
+
+
+def write_content(ws, df, column_types={}):
+    """
+    write content of dataframe into a worksheet
+    column_types should be within the following:
+    - int, float, str, percentage
+    """
+    skip = 1
+    if isinstance(df.columns, pd.MultiIndex):
+        skip = df.columns.nlevels
+
+    for column in df.columns:
+        if column not in column_types:
+            column_types[column] = {
+                "i": "int",
+                "u": "int",
+                "f": "float",
+                "c": "float",
+            }.get(df[column].dtypes.kind, "str")
+
+    # Write the DataFrame values to the Excel file starting from row 3
+    for c, col in enumerate(df.columns, start=1):
+        if isinstance(col, list) or isinstance(col, tuple):
+            max_width = len(col[-1])
+        else:
+            max_width = len(col)
+        for r, value in enumerate(df[col], start=1 + skip):
+            cell = ws.cell(row=r, column=c, value=value)
+            if column_types.get(col) == "float":
+                max_width = max(max_width, len(f"{value:.2f}"))
+                add_to_cell(
+                    cell, alignment={"horizontal": "center"}, number_format="0.00"
+                )
+            elif column_types.get(col) == "int":
+                max_width = max(max_width, len(f"{value:.0f}"))
+                add_to_cell(cell, alignment={"horizontal": "center"}, number_format="0")
+            elif column_types.get(col) == "percentage":
+                max_width = max(max_width, len(f"{value:.2f}%"))
+                add_to_cell(
+                    cell, alignment={"horizontal": "center"}, number_format="0.0%"
+                )
+            else:
+                max_width = max(max_width, len(f"{value}"))
+            if c == 1:
+                add_to_cell(cell, font={"b": True})
+        # adjust column width
+        ws.column_dimensions[cell.column_letter].width = max_width + 2
+
+
 def main(
     df: pd.DataFrame,
     outdir: str,
@@ -124,7 +245,7 @@ def main(
     logging.info("Aggregating groups...")
 
     # add by default protein id and start to cols2keep
-    cols2keepifpresent = ["Protein", "Start"]
+    cols2keepifpresent = [protidcol, "Start"]
     to_rm = set()
     for col in cols2keepifpresent:
         if col in df.columns:
@@ -139,15 +260,19 @@ def main(
     agg_dict = utils.define_aggr_dict(seqcol, ratiocols, cols2keep)
 
     aggregated_df = (
-        df.groupby(["Group"]).agg(**agg_dict).reset_index().set_index("Group")
+        df.groupby(["Peptide group"])
+        .agg(**agg_dict)
+        .reset_index()  # .set_index("Group")
     )
     for i, colname in enumerate(cols2keepifpresent):
-        aggregated_df.insert(i + 2, colname, aggregated_df.pop(colname))
+        aggregated_df.insert(i + 1, colname, aggregated_df.pop(colname))
 
     logging.debug("Aggregation: ok")
 
     # 3. rename columns so that we have MultiIndex columns
     logging.debug("Renaming columns...")
+    label_level1_before_samples = "Protein and peptide information"
+    label_level1_after_samples = "Additional information"
     new_columns = []
     initial = True
     for col in aggregated_df.columns:
@@ -158,46 +283,53 @@ def main(
             or col.startswith("N ")
         ):
             initial = False
-            new_columns.append(tuple(col.split(" ", 1)[::-1]))
-            # e.g. ['MW_Oct2023_Naa20_KO_RepBio1', 'SE']
+            if col.startswith("N "):  # rename "N"
+                new_columns.append((col.split(" ", 1)[1], "Total peptide number"))
+            else:
+                new_columns.append(tuple(col.split(" ", 1)[::-1]))
+                # e.g. ['MW_Oct2023_Naa20_KO_RepBio1', 'SE']
         else:
             if not initial:
-                new_columns.append(("Other information", col))
+                new_columns.append((label_level1_after_samples, col))
             else:
-                new_columns.append(("", col))
+                new_columns.append((label_level1_before_samples, col))
     aggregated_df.columns = pd.MultiIndex.from_tuples(new_columns)
     logging.debug("Renaming columns: ok")
 
     # create second aggregation df with replicates averaged
     idx = np.where(aggregated_df.columns.get_level_values(1) == "Mean")[0][0]
     averaged_df = aggregated_df.iloc[:, :idx]
+    averaged_df.drop((label_level1_before_samples, "Count"), axis=1, inplace=True)
     for group in replicates:
         group_name = (
             utils.find_longest_common_prefix(group[0], group[1])
             if len(group) > 1
             else group[0]
         )
-        group_name = f"{group_name} N={len(group)}"
+        group_name = f"{group_name}\n(N={len(group)})"
         group_columns = aggregated_df.columns[
             np.isin(aggregated_df.columns.get_level_values(0), group)
         ]
         mean_columns = group_columns[group_columns.get_level_values(1) == "Mean"]
         se_columns = group_columns[group_columns.get_level_values(1) == "SE"]
-        n_columns = group_columns[group_columns.get_level_values(1) == "N"]
+        n_columns = group_columns[
+            group_columns.get_level_values(1) == "Total peptide number"
+        ]
 
         # Calculate the mean over the "RepBio" levels for Mean, SE, and N columns
-        averaged_df[(group_name, "Mean (avg)")] = aggregated_df[mean_columns].mean(
-            axis=1
-        )
-        averaged_df[(group_name, "SE (avg)")] = aggregated_df[se_columns].mean(axis=1)
-        averaged_df[(group_name, "N (tot)")] = aggregated_df[n_columns].sum(axis=1)
+        averaged_df[(group_name, "Mean")] = aggregated_df[mean_columns].mean(axis=1)
+        averaged_df[(group_name, "SE")] = aggregated_df[se_columns].mean(axis=1)
+        averaged_df[(group_name, "Total peptide number")] = aggregated_df[
+            n_columns
+        ].sum(axis=1)
     averaged_df = pd.concat(
         [
             averaged_df,
             aggregated_df.iloc[
                 :,
                 np.where(
-                    aggregated_df.columns.get_level_values(0) == "Other information"
+                    aggregated_df.columns.get_level_values(0)
+                    == label_level1_after_samples
                 )[0],
             ],
         ],
@@ -217,146 +349,72 @@ def main(
         df.insert(i, colname, df.pop(colname))
     logging.debug("Reorder columns: ok")
 
-    logging.info("Writing to files...")
-    df.to_csv(
-        os.path.join(outdir, "combined_ion_label_quant.tsv"), sep="\t", index=False
+    wb = openpyxl.Workbook()
+
+    # avg sheet
+    column_types = dict(
+        [(col, "percentage") for col in averaged_df.columns if col[1] in ["SE", "Mean"]]
+        + [
+            (col, "int")
+            for col in averaged_df.columns
+            if col[1] == "Total peptide number"
+        ]
     )
-
-    # sample columns are  groups of 4
-    # detect idx of sample columns
-    mean_columns = []
-    se_columns = []
-    n_columns = []
-    for group in aggregated_df.columns.get_level_values(0).unique():
-        try:
-            col_idx = aggregated_df.columns.get_loc((group, "Mean"))
-            mean_columns.append(col_idx)
-        except KeyError:
-            pass
-        try:
-            col_idx = aggregated_df.columns.get_loc((group, "SE"))
-            se_columns.append(col_idx)
-        except KeyError:
-            pass
-        try:
-            col_idx = aggregated_df.columns.get_loc((group, "N"))
-            n_columns.append(col_idx)
-        except KeyError:
-            pass
-    last_sampl_col = max(n_columns)
-
-    thick_side = Side(border_style="thick", color="000000")
-    thin_side = Side(border_style="thin", color="000000")
-    thick_border_header = Border(
-        left=thick_side, right=thin_side, bottom=thin_side, top=thin_side
+    ws = wb.create_sheet(title="Averaged over replicates")
+    write_header(ws, averaged_df.columns.tolist())
+    write_content(
+        ws,
+        averaged_df,
+        column_types=column_types,
     )
-    thick_border_cell = Border(left=thick_side)
-    percentage_style = NamedStyle(name="percentage_style", number_format="0.0%")
-    int_style = NamedStyle(name="int_style", number_format="0")
+    separator_columns = np.concat(
+        [
+            np.where(averaged_df.columns.get_level_values(1).get_loc("Mean"))[0],
+            np.where(
+                averaged_df.columns.get_level_values(1).get_loc("Total peptide number")
+            )[0][-1:]
+            + 1,
+        ]
+    )
+    for c, col in enumerate(ws.columns):
+        if c in separator_columns:
+            for cell in col:
+                add_to_cell(
+                    cell, border={"left": Side(border_style="thick", color="000000")}
+                )
 
-    with pd.ExcelWriter(
-        os.path.join(outdir, "combined_ion_label_quant_aggr.xlsx"),
-    ) as writer:
-        aggregated_df.to_excel(writer, index=1, sheet_name="Aggregated_scores")
+    # aggr sheet
+    ws = wb.create_sheet(title="Aggregated intensities")
+    write_header(ws, aggregated_df.columns.tolist())
+    write_content(ws, aggregated_df, column_types=column_types)
+    separator_columns = np.concat(
+        [
+            np.where(aggregated_df.columns.get_level_values(1).get_loc("Mean"))[0],
+            np.where(
+                aggregated_df.columns.get_level_values(1).get_loc(
+                    "Total peptide number"
+                )
+            )[0][-1:]
+            + 1,
+        ]
+    )
+    for c, col in enumerate(ws.columns):
+        if c in separator_columns:
+            for cell in col:
+                add_to_cell(
+                    cell, border={"left": Side(border_style="thick", color="000000")}
+                )
 
-        worksheet = writer.book["Aggregated_scores"]
-        for r in range(1, 4):
-            for col in mean_columns:
-                cell = worksheet.cell(row=r, column=col + 2)
-                # +1 because of index, +1 because count starts at 1
-                cell.border = thick_border_header
+    # input sheet
+    ws = wb.create_sheet(title="Input data")
+    write_header(ws, df.columns.tolist())
+    write_content(ws, df)
 
-            # thick border for last column in sample columns
-            cell = worksheet.cell(
-                row=r, column=last_sampl_col + 3
-            )  # +3 (index + start @1 + left border of column that comes after)
-            cell.border = thick_border_header
+    # Remove the default sheet created with the workbook
+    if "Sheet" in wb.sheetnames:
+        del wb["Sheet"]
 
-        for r in range(3, len(aggregated_df) + 4):
-            # len(df) + 1 = total num of elements with +1 because range excludes the last element,
-            # except that in excel, headers also count in the number of rows,
-            # we have multiheader of 2 levels for cols
-            # + a header of index which takes up a third line
-            # so => +3
-            for col in mean_columns:
-                cell = worksheet.cell(row=r, column=col + 2)
-                # +1 because of index, +1 because count starts at 1
-                cell.style = percentage_style
-                cell.border = thick_border_cell
-            for col in se_columns:
-                cell = worksheet.cell(row=r, column=col + 2)
-                cell.style = percentage_style
-            for col in n_columns:
-                cell = worksheet.cell(row=r, column=col + 2)
-                cell.style = int_style
-
-            # thick border for last column in sample columns
-            cell = worksheet.cell(row=r, column=last_sampl_col + 3)
-            # +3 (index + start @1 + left border of column that comes *after*)
-            cell.border = thick_border_cell
-
-    ### write averaged output
-    logging.debug("averaged dataframe column types:\n%s", averaged_df.dtypes)
-    # detect idx of sample columns
-    mean_columns = []
-    se_columns = []
-    n_columns = []
-    for group in averaged_df.columns.get_level_values(0).unique():
-        try:
-            col_idx = averaged_df.columns.get_loc((group, "Mean (avg)"))
-            mean_columns.append(col_idx)
-        except KeyError:
-            pass
-        try:
-            col_idx = averaged_df.columns.get_loc((group, "SE (avg)"))
-            se_columns.append(col_idx)
-        except KeyError:
-            pass
-        try:
-            col_idx = averaged_df.columns.get_loc((group, "N (tot)"))
-            n_columns.append(col_idx)
-        except KeyError:
-            pass
-    last_sampl_col = max(n_columns)
-
-    with pd.ExcelWriter(
-        os.path.join(outdir, "combined_ion_label_quant_avgrep.xlsx"),
-    ) as writer:
-        averaged_df.to_excel(writer, index=1, sheet_name="Averaged_replicates")
-
-        worksheet = writer.book["Averaged_replicates"]
-        for r in range(1, 4):
-            for col in mean_columns:
-                cell = worksheet.cell(row=r, column=col + 2)
-                # +1 because of index, +1 because count starts at 1
-                cell.border = thick_border_header
-
-            # thick border for last column in sample columns
-            cell = worksheet.cell(
-                row=r, column=last_sampl_col + 3
-            )  # +3 (index + start @1 + left border of column that comes after)
-            cell.border = thick_border_header
-
-        for r in range(3, len(averaged_df) + 4):
-            # len(df) + 1 = total num of elements with +1 because range excludes the last element,
-            # except that in excel, headers also count in the number of rows,
-            # we have multiheader of 2 levels for cols
-            # + a header of index which takes up a third line
-            # so => +3
-            for col in mean_columns:
-                cell = worksheet.cell(row=r, column=col + 2)
-                # +1 because of index, +1 because count starts at 1
-                cell.style = percentage_style
-                cell.border = thick_border_cell
-
-            for col in se_columns:
-                cell = worksheet.cell(row=r, column=col + 2)
-                cell.style = percentage_style
-
-            # thick border for last column in sample columns
-            cell = worksheet.cell(row=r, column=last_sampl_col + 3)
-            # +3 (index + start @1 + left border of column that comes *after*)
-            cell.border = thick_border_cell
+    wb.save(os.path.join(outdir, "combined_ion_label_quant.xlsx"))
 
     logging.info("Done!")
 
