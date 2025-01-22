@@ -47,8 +47,8 @@ except:
 LOGLEVEL = logging.INFO
 
 formatter = colorlog.ColoredFormatter(
-    "%(log_color)s%(levelname)-8s%(reset)s %(message)s",
-    datefmt=None,
+    "%(log_color)s%(levelname)-8s%(reset)s [%(asctime)s] %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S",
     log_colors={
         "DEBUG": "blue",
         "INFO": "green",
@@ -264,6 +264,7 @@ def main(
         .agg(**agg_dict)
         .reset_index()  # .set_index("Group")
     )
+
     for i, colname in enumerate(cols2keepifpresent):
         aggregated_df.insert(i + 1, colname, aggregated_df.pop(colname))
 
@@ -296,6 +297,7 @@ def main(
     aggregated_df.columns = pd.MultiIndex.from_tuples(new_columns)
     logging.debug("Renaming columns: ok")
 
+    logging.info("Aggregating over replicates...")
     # create second aggregation df with replicates averaged
     idx = np.where(aggregated_df.columns.get_level_values(1) == "Mean")[0][0]
     averaged_df = aggregated_df.iloc[:, :idx]
@@ -369,6 +371,7 @@ def main(
         df.insert(i, colname, df.pop(colname))
     logging.debug("Reorder columns: ok")
 
+    logging.info("Writing results to output...")
     wb = openpyxl.Workbook()
 
     # avg sheet
@@ -402,6 +405,7 @@ def main(
                 add_to_cell(
                     cell, border={"left": Side(border_style="thick", color="000000")}
                 )
+    logging.info("...average over replicates done!")
 
     # aggr sheet
     column_types = dict(
@@ -436,6 +440,7 @@ def main(
                 add_to_cell(
                     cell, border={"left": Side(border_style="thick", color="000000")}
                 )
+    logging.info("...average over peptides done!")
 
     # input sheet
     samplecols = np.concat(list(zip(*sample_pairs)), axis=0)
@@ -446,6 +451,7 @@ def main(
     ws = wb.create_sheet(title="Individual data")
     write_header(ws, df.columns.tolist())
     write_content(ws, df, column_types=column_types)
+    logging.info("...input data done!")
 
     # Remove the default sheet created with the workbook
     if "Sheet" in wb.sheetnames:

@@ -380,6 +380,10 @@ class ColumnSelectorApp:
         )
         label_value.pack(padx=10, pady=10, fill=tk.BOTH, expand=True)
 
+    def quit(self):
+        """Detroy tkinter window prompt"""
+        self.root.destroy()
+
     def finish(self):
         """Finish the process and show the selected columns"""
 
@@ -392,7 +396,8 @@ class ColumnSelectorApp:
         logger.info("Protein id column: %s", self.protid_column)
         logger.info("Columns to keep: %s", self.columns_to_keep)
         logger.info("Sample column pairs: %s", self.pairs)
-        self.root.quit()
+        logger.info("Sample column replicates: %s", self.replicates)
+        self.quit()
 
 
 if __name__ == "__main__":
