@@ -322,13 +322,14 @@ def main(
         averaged_df[(group_name, "Mean")] = aggregated_df[mean_columns].mean(axis=1)
         # averaged_df[(group_name, "SE")] = aggregated_df[se_columns].mean(axis=1)
         # weighted mean
-        averaged_df[(group_name, "SE")] = pd.concat(
-            [
-                aggregated_df[se_columns[i]] * aggregated_df[n_columns[i]]
-                for i in range(len(se_columns))
-            ],
-            axis=1,
-        ).apply(lambda row: row.sum() if row.notna().any() else np.nan, axis=1)
+        averaged_df[(group_name, "SE")] = pd.DataFrame(
+            aggregated_df[se_columns].values * aggregated_df[n_columns].values
+        ).sum(axis=1, skipna=True)
+        denominator = pd.DataFrame(
+            ~aggregated_df[se_columns].isna().values * aggregated_df[n_columns].values
+        ).sum(axis=1)
+        denominator.index = averaged_df.index
+        averaged_df[(group_name, "SE")] = averaged_df[(group_name, "SE")] / denominator
         alternate_se = aggregated_df[mean_columns].apply(
             lambda x: x.dropna().std() / np.sqrt(x.dropna().count()), axis=1
         )

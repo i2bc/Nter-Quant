@@ -120,7 +120,7 @@ def define_aggr_dict(
     occurences
     """
     agg_dict = {}
-    agg_dict["Longest Common Peptide Sequence"] = pd.NamedAgg(
+    agg_dict["Longest Peptide Sequence"] = pd.NamedAgg(
         column=seqcol, aggfunc=lambda x: x.loc[x.str.len().idxmax()]
     )
     agg_dict["Count"] = pd.NamedAgg(column=seqcol, aggfunc="size")
