@@ -336,12 +336,12 @@ def get_input() -> dict:
         )
         raise ValueError("Missing information")
 
-    if not os.path.exists(outdir):
-        os.makedirs(outdir, exist_ok=True)
-
     # check output is specified
     if not info.get("outdir"):
         info["outdir"] = outdir
+
+    if not os.path.exists(info["outdir"]):
+        os.makedirs(info["outdir"], exist_ok=True)
 
     # check output name is specified
     if not info.get("outname"):
