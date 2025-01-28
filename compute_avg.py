@@ -259,11 +259,20 @@ def main(
 
     agg_dict = utils.define_aggr_dict(seqcol, ratiocols, cols2keep)
 
-    aggregated_df = (
-        df.groupby(["Peptide group"])
-        .agg(**agg_dict)
-        .reset_index()  # .set_index("Group")
-    )
+    ## OPTION 1: aggregate all at once
+    # aggregated_df = (
+    #     df.groupby(["Peptide group"])
+    #     .agg(**agg_dict)
+    #     .reset_index()  # .set_index("Group")
+    # )
+
+    ## OPTION 2: aggregate progressively - maybe it takes up less RAM
+    to_aggr = []
+    for k, v in agg_dict.items():
+        logging.info("\t- %s", k)
+        to_aggr.append(df.groupby(["Peptide group"]).agg(**{k: v}))
+    aggregated_df = pd.concat(to_aggr, axis=1).reset_index()
+    del to_aggr
 
     for i, colname in enumerate(cols2keepifpresent):
         aggregated_df.insert(i + 1, colname, aggregated_df.pop(colname))
@@ -308,6 +317,7 @@ def main(
             if len(group) > 1
             else group[0]
         )
+        logging.info("\t- %s", group_name)
         group_name = f"{group_name}\n(N={len(group)})"
         group_columns = aggregated_df.columns[
             np.isin(aggregated_df.columns.get_level_values(0), group)
