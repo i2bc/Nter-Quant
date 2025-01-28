@@ -2,7 +2,7 @@
 
 
 a = Analysis(
-    ['compute_avg.py'],
+    ['Nta-Quant.py'],
     pathex=[],
     binaries=[],
     datas=[],
@@ -21,7 +21,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name='compute_avg',
+    name='Nta-Quant',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -40,5 +40,5 @@ coll = COLLECT(
     strip=False,
     upx=True,
     upx_exclude=[],
-    name='compute_avg',
+    name='Nta-Quant',
 )
