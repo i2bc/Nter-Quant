@@ -20,6 +20,7 @@ import logging
 import argparse
 import math
 import re
+import sys
 from itertools import combinations, compress, count
 from operator import ne
 import tkinter as tk
@@ -239,8 +240,17 @@ def parse_cli_args() -> argparse.Namespace:
 def run_gui() -> dict:
     """Display GUI to get missing inputs from the user."""
     root = tk.Tk()
-    root.title("MS input prompt")
+    root.title("Nta-Quant")
+
+    # source: Matt Gregory, Alex Peters on StackOverflow
+    # (https://stackoverflow.com/questions/111155/how-do-i-handle-the-window-close-event-in-tkinter)
+    def on_closing():
+        if tk.messagebox.askokcancel("Quit", "Do you want to quit?"):
+            root.destroy()
+            sys.exit()
+
     app = gui.ColumnSelectorApp(root)
+    root.protocol("WM_DELETE_WINDOW", on_closing)
     root.mainloop()
 
     info = {}
@@ -250,6 +260,8 @@ def run_gui() -> dict:
     info["cols2keep"] = app.columns_to_keep
     info["sample_pairs"] = app.pairs
     info["replicates"] = app.replicates
+    info["outdir"] = app.output_path
+    info["outname"] = app.output_name
 
     return info
 
@@ -283,6 +295,9 @@ def get_input() -> dict:
     )  # Prefer CLI args over config
     outdir = (
         args.outdir or (config and config.get("outdir")) or "results/"
+    )  # Prefer CLI args over config
+    outname = (
+        outdir or (config and config.get("outname")) or "combined_ion_label_quant"
     )  # Prefer CLI args over config
 
     if not input_file or not os.path.exists(input_file):
@@ -321,9 +336,16 @@ def get_input() -> dict:
         )
         raise ValueError("Missing information")
 
+    if not os.path.exists(outdir):
+        os.makedirs(outdir, exist_ok=True)
+
     # check output is specified
     if not info.get("outdir"):
         info["outdir"] = outdir
+
+    # check output name is specified
+    if not info.get("outname"):
+        info["outname"] = outname
 
     # check if columns are in df:
     if info.get("seqcol") not in info.get("df").columns:

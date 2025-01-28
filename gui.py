@@ -36,6 +36,8 @@ class ColumnSelectorApp:
         self.seq_column = None
         self.protid_column = None
         self.file_path = None
+        self.output_path = None
+        self.output_name = None
         self.columns_to_keep = None
         self.pairs = None
         self.replicates = None
@@ -51,6 +53,7 @@ class ColumnSelectorApp:
             "columns_to_keep",
             "check_pair_columns",
             "check_replicate_columns",
+            "output_query",
         ]
         self.prev_frame = None
         self.next_frame = 1
@@ -62,6 +65,7 @@ class ColumnSelectorApp:
             "check_pair_columns": self.create_checkpairs_frame,
             "check_replicate_columns": self.create_checkreplicates_frame,
             "error": self.create_error_frame,
+            "output_query": self.create_output_frame,
         }
         self.check_fnct = {
             "file_query": self.check_file_frame,
@@ -71,8 +75,11 @@ class ColumnSelectorApp:
             "check_pair_columns": lambda: True,
             "check_replicate_columns": lambda: True,
             "fixpairs": self.check_fixpairs_frame,
+            "output_query": self.check_output_frame,
         }
         self.file_path_entry = None
+        self.output_path_entry = None
+        self.output_name_entry = None
         self.manual_selection = False
 
         self.create_button_frame()
@@ -96,6 +103,14 @@ class ColumnSelectorApp:
             + "Also, please make sure it's in the tab-separated format.",
         )
         return False
+
+    def check_output_frame(self) -> bool:
+        """Check output directory and file are not none"""
+        self.output_path = self.output_path_entry.get()
+        self.output_name = self.output_name_entry.get()
+        if self.output_name is None:
+            self.output_name = "output"
+        return True
 
     def check_seq_frame(self) -> bool:
         """Read & check seq_column field"""
@@ -227,6 +242,18 @@ class ColumnSelectorApp:
             self.file_path_entry.delete(0, tk.END)
             self.file_path_entry.insert(0, self.file_path)
 
+    def load_output_into_frame(self) -> None:
+        """Load user output path from browser"""
+        self.output_path = filedialog.askdirectory(
+            title="Select a Folder", mustexist=False
+        )
+
+        # update Entry widget with file path
+        if self.file_path:
+            self.buttons["next"].config(state=tk.NORMAL)
+            self.output_path_entry.delete(0, tk.END)
+            self.output_path_entry.insert(0, self.output_path)
+
     def create_file_frame(self) -> None:
         """Create the file selection frame"""
         key = "file_query"
@@ -244,6 +271,30 @@ class ColumnSelectorApp:
             self.frames[key], text="Browse", command=self.load_file_into_frame
         )
         browse_button.pack(side=tk.LEFT, pady=10)
+
+    def create_output_frame(self) -> None:
+        """Create the output selection frame"""
+        key = "output_query"
+        self.frames[key] = tk.Frame(self.root)
+
+        label_output_path = tk.Label(
+            self.frames[key], text="Select the output directory"
+        )
+        label_output_path.grid(row=0, column=0, columnspan=2, pady=10, padx=10)
+
+        self.output_path_entry = tk.Entry(self.frames[key], width=50)
+        self.output_path_entry.grid(row=1, column=0, padx=10, pady=5)
+
+        browse_button = tk.Button(
+            self.frames[key], text="Browse", command=self.load_output_into_frame
+        )
+        browse_button.grid(row=1, column=1, padx=10, pady=5)
+
+        label_output_name = tk.Label(self.frames[key], text="Output file name:")
+        label_output_name.grid(row=2, column=0, columnspan=2, pady=10, padx=10)
+
+        self.output_name_entry = tk.Entry(self.frames[key], width=50)
+        self.output_name_entry.grid(row=3, column=0, columnspan=2, pady=5, padx=10)
 
     def create_seq_frame(self) -> None:
         """Frame to select the column containing the peptide sequence"""
@@ -397,6 +448,8 @@ class ColumnSelectorApp:
         logger.info("Columns to keep: %s", self.columns_to_keep)
         logger.info("Sample column pairs: %s", self.pairs)
         logger.info("Sample column replicates: %s", self.replicates)
+        logger.info("Output directory: %s", self.output_path)
+        logger.info("Output name: %s", self.output_name)
         self.quit()
 
 

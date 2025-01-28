@@ -205,6 +205,7 @@ def write_content(ws, df, column_types={}):
 def main(
     df: pd.DataFrame,
     outdir: str,
+    outname: str,
     protidcol: str,
     seqcol: str,
     sample_pairs: list,
@@ -468,7 +469,7 @@ def main(
     if "Sheet" in wb.sheetnames:
         del wb["Sheet"]
 
-    wb.save(os.path.join(outdir, "combined_ion_label_quant.xlsx"))
+    wb.save(os.path.join(outdir, f"{outname}.xlsx"))
 
     logging.info("Done!")
 
@@ -480,13 +481,15 @@ if __name__ == "__main__":
         main(
             info.get("df"),
             info.get("outdir"),
+            info.get("outname"),
             info.get("protidcol"),
             info.get("seqcol"),
             info.get("sample_pairs"),
             info.get("replicates"),
             cols2keep=info.get("cols2keep"),
         )
-
+    except SystemExit:
+        logging.info("Execution aborted by user...")
     except:
         logging.exception("Something went wrong...")
         time.sleep(30)

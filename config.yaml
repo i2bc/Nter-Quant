@@ -1,5 +1,6 @@
 input_file: !!str "examples/combined_ion_label_quant.tsv" # input file
 outdir: !!str "results/" # output directory
+outname: !!str "combined_ion_label_quant"
 
 # extra specifications on the columns names:
 columns:
