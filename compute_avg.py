@@ -29,6 +29,7 @@ Requirements:
 import os
 import time
 import logging
+import datetime
 import numpy as np
 import pandas as pd
 import colorlog
@@ -469,7 +470,20 @@ def main(
     if "Sheet" in wb.sheetnames:
         del wb["Sheet"]
 
-    wb.save(os.path.join(outdir, f"{outname}.xlsx"))
+    if os.path.exists(os.path.join(outdir, f"{outname}.xlsx")):
+        wb.save(
+            os.path.join(
+                outdir,
+                f"{outname}_{str(datetime.datetime.today().strftime('%Y%m%d_%H%M%S'))}.xlsx",
+            )
+        )
+    else:
+        wb.save(
+            os.path.join(
+                outdir,
+                f"{outname}.xlsx",
+            )
+        )
 
     logging.info("Done!")
 
