@@ -1,7 +1,7 @@
 # Usage
 
 ```bash
-python3 compute_avg.py
+python3 Nta-Quant.py
 ```
 
 # Project description
@@ -46,11 +46,11 @@ echo "__version__ = '$commit_hash'" > version.py
 
 mamba env create -f env.yaml -p .\env
 # build the exe from the py script - hidden import is added to make sure pyinstaller doesn't forget that module
-mamba run -p .\env pyinstaller --hidden-import "openpyxl.cell._writer" --onefile compute_avg.py
+mamba run -p .\env pyinstaller --hidden-import "openpyxl.cell._writer" --onefile Nta-Quant.py
 # or directly from the spec file
-mamba run -p .\env pyinstaller .\compute_avg.spec
+mamba run -p .\env pyinstaller .\Nta-Quant.spec
 # or to make loading and execution quicker, you can use the --onedir option instead of --onefile
-mamba run -p .\env pyinstaller --hidden-import "openpyxl.cell._writer" --onedir compute_avg.py
+mamba run -p .\env pyinstaller --hidden-import "openpyxl.cell._writer" --onedir Nta-Quant.py
 ```
 
 The exe will be generated within a `dist` folder and should be executable from any Windows with needing Python installation
