@@ -208,6 +208,25 @@ def read_table(myfile: str, sep: str) -> pd.DataFrame:
     return df
 
 
+def reorder_columns(df: pd.DataFrame, search_words: list) -> pd.DataFrame:
+    """Search for columns including given search_words (case insensitive) and put them first"""
+    idx = [
+        bool(
+            re.search(
+                r"(?=("
+                + "|".join(list(map(lambda s: s.lower(), search_words)))
+                + r"))",
+                st,
+            )
+        )
+        for st in map(lambda s: s.lower(), df.columns)
+    ]
+
+    for i, colname in enumerate(df.columns[idx]):
+        df.insert(i, colname, df.pop(colname))
+    return df
+
+
 def read_config_file(config_path: str = "config.yaml") -> dict:
     """Reads the configuration file if it exists."""
     if os.path.exists(config_path):

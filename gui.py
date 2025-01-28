@@ -91,7 +91,24 @@ class ColumnSelectorApp:
 
         if self.file_path and os.path.exists(self.file_path):
             try:
-                self.df = utils.read_table(self.file_path, sep="\t")
+                df = utils.read_table(self.file_path, sep="\t")
+                df = utils.reorder_columns(
+                    df,
+                    [
+                        "light intensity",
+                        "heavy intensity",
+                    ],
+                )
+                self.df = utils.reorder_columns(
+                    df,
+                    [
+                        "sequence",
+                        "protein$",
+                        "start",
+                        "length",
+                    ],
+                )
+
                 return True
             except Exception:
                 messagebox.showerror("Error", f"Failed to load file: {self.file_path}")
