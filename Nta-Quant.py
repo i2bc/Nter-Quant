@@ -403,15 +403,23 @@ def main(
         averaged_df,
         column_types=column_types,
     )
-    separator_columns = np.concat(
-        [
-            np.where(averaged_df.columns.get_level_values(1).get_loc("Mean"))[0],
+
+    # handle bipolar behaviour of get_loc (1 vs multiple matches)
+    loc = averaged_df.columns.get_level_values(1).get_loc("Mean")
+    if isinstance(loc, int):
+        col_lst_mean = [loc]
+        col_lst_tot = [
+            averaged_df.columns.get_level_values(1).get_loc("Total peptide number") + 1
+        ]
+    else:
+        col_lst_mean = np.where(loc)[0]
+        col_lst_tot = (
             np.where(
                 averaged_df.columns.get_level_values(1).get_loc("Total peptide number")
             )[0][-1:]
-            + 1,
-        ]
-    )
+            + 1
+        )
+    separator_columns = np.concat([col_lst_mean, col_lst_tot])
     for c, col in enumerate(ws.columns):
         if c in separator_columns:
             for cell in col:
@@ -436,17 +444,26 @@ def main(
     ws = wb.create_sheet(title="Aggregated intensities")
     write_header(ws, aggregated_df.columns.tolist())
     write_content(ws, aggregated_df, column_types=column_types)
-    separator_columns = np.concat(
-        [
-            np.where(aggregated_df.columns.get_level_values(1).get_loc("Mean"))[0],
+
+    # handle bipolar behaviour of get_loc (1 vs multiple matches)
+    loc = aggregated_df.columns.get_level_values(1).get_loc("Mean")
+    if isinstance(loc, int):
+        col_lst_mean = [loc]
+        col_lst_tot = [
+            aggregated_df.columns.get_level_values(1).get_loc("Total peptide number")
+            + 1
+        ]
+    else:
+        col_lst_mean = np.where(loc)[0]
+        col_lst_tot = (
             np.where(
                 aggregated_df.columns.get_level_values(1).get_loc(
                     "Total peptide number"
                 )
             )[0][-1:]
-            + 1,
-        ]
-    )
+            + 1
+        )
+    separator_columns = np.concat([col_lst_mean, col_lst_tot])
     for c, col in enumerate(ws.columns):
         if c in separator_columns:
             for cell in col:
