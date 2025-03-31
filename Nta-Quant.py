@@ -34,7 +34,15 @@ import numpy as np
 import pandas as pd
 import colorlog
 import openpyxl
-from openpyxl.styles import Border, Side, NamedStyle, Alignment, Font
+from openpyxl.styles import (
+    Border,
+    Side,
+    NamedStyle,
+    Alignment,
+    Font,
+    PatternFill,
+    Color,
+)
 
 # import custom modules
 import utils
@@ -110,6 +118,10 @@ def add_to_cell(cell, **kwargs):
                 else:
                     newparams[param] = eval(f"cell.font.{param}")
             cell.font = Font(**newparams)
+        if k == "fill":
+            cell.fill = PatternFill(**v)
+            # "ffffa07a" = 100% lightred, first 2 ff = 100%
+            # see https://stackoverflow.com/questions/23201134/transparent-argb-hex-value#answer-28481374 for full table
 
 
 def write_header(ws: openpyxl.worksheet.worksheet, columns: list) -> None:
@@ -155,11 +167,14 @@ def write_header(ws: openpyxl.worksheet.worksheet, columns: list) -> None:
                 mem_idx = c
 
 
-def write_content(ws, df, column_types={}):
+def write_content(
+    ws, df, column_types: dict = {}, merge_first_column: bool = False
+) -> None:
     """
     write content of dataframe into a worksheet
     column_types should be within the following:
     - int, float, str, percentage
+    merge_first_column: bool, merge cells within the first column that are identical
     """
     skip = 1
     if isinstance(df.columns, pd.MultiIndex):
@@ -175,30 +190,58 @@ def write_content(ws, df, column_types={}):
             }.get(df[column].dtypes.kind, "str")
 
     # Write the DataFrame values to the Excel file starting from row 3
+    merge_counter = 0
+    merge_colours = [
+        Color(rgb="D9B1B1B1"),  # 85% lightgrey
+        Color(rgb="D9DDDDDD"),  # 85% lightergrey
+    ]
     for c, col in enumerate(df.columns, start=1):
         if isinstance(col, list) or isinstance(col, tuple):
             max_width = len(col[-1])
         else:
             max_width = len(col)
-        for r, value in enumerate(df[col], start=1 + skip):
-            cell = ws.cell(row=r, column=c, value=value)
-            if column_types.get(col) == "float":
-                max_width = max(max_width, len(f"{value:.2f}"))
-                add_to_cell(
-                    cell, alignment={"horizontal": "center"}, number_format="0.00"
-                )
-            elif column_types.get(col) == "int":
-                max_width = max(max_width, len(f"{value:.0f}"))
-                add_to_cell(cell, alignment={"horizontal": "center"}, number_format="0")
-            elif column_types.get(col) == "percentage":
-                max_width = max(max_width, len(f"{value:.2f}%"))
-                add_to_cell(
-                    cell, alignment={"horizontal": "center"}, number_format="0.0%"
-                )
-            else:
-                max_width = max(max_width, len(f"{value}"))
-            if c == 1:
-                add_to_cell(cell, font={"b": True})
+        mem_idx = 1 + skip
+        mem = df[col].iloc[0]
+        for r, value in enumerate(list(df[col]) + [None], start=1 + skip):
+            if value is not None:
+                cell = ws.cell(row=r, column=c, value=value)
+                if column_types.get(col) == "float":
+                    max_width = max(max_width, len(f"{value:.2f}"))
+                    add_to_cell(
+                        cell, alignment={"horizontal": "center"}, number_format="0.00"
+                    )
+                elif column_types.get(col) == "int":
+                    max_width = max(max_width, len(f"{value:.0f}"))
+                    add_to_cell(
+                        cell, alignment={"horizontal": "center"}, number_format="0"
+                    )
+                elif column_types.get(col) == "percentage":
+                    max_width = max(max_width, len(f"{value:.2f}%"))
+                    add_to_cell(
+                        cell, alignment={"horizontal": "center"}, number_format="0.0%"
+                    )
+                else:
+                    max_width = max(max_width, len(f"{value}"))
+                if c == 1:
+                    add_to_cell(cell, font={"b": True})
+            if c == 1 and merge_first_column:
+                if value != mem:
+                    if r - mem_idx > 1:
+                        merge_counter += 1
+                        start_coord = ws.cell(row=mem_idx, column=c).coordinate
+                        end_coord = ws.cell(row=r - 1, column=c).coordinate
+                        ws.merge_cells(f"{start_coord}:{end_coord}")
+                        cell = ws.cell(row=mem_idx, column=c)
+                        add_to_cell(
+                            cell,
+                            alignment={"vertical": "center"},
+                            fill={
+                                "fgColor": merge_colours[merge_counter % 2],
+                                "fill_type": "solid",
+                            },
+                        )
+                    mem = value
+                    mem_idx = r
         # adjust column width
         ws.column_dimensions[cell.column_letter].width = max_width + 2
 
@@ -259,6 +302,17 @@ def main(
     for col in to_rm:
         cols2keepifpresent.remove(col)
 
+    if "Start" in df.columns:
+        df.sort_values(
+            [protidcol, "Start"],
+            inplace=True,
+        )
+    else:
+        df.sort_values(
+            protidcol,
+            inplace=True,
+        )
+
     agg_dict = utils.define_aggr_dict(seqcol, ratiocols, cols2keep)
 
     ## OPTION 1: aggregate all at once
@@ -279,6 +333,23 @@ def main(
     for i, colname in enumerate(cols2keepifpresent):
         aggregated_df.insert(i + 1, colname, aggregated_df.pop(colname))
 
+    if "Start" in aggregated_df.columns:
+        aggregated_df.sort_values(
+            [protidcol, "Start"],
+            inplace=True,
+        )
+    else:
+        aggregated_df.sort_values(
+            protidcol,
+            inplace=True,
+        )
+
+    # add protein group
+    aggregated_df.insert(
+        0,
+        "Protein group",
+        aggregated_df[protidcol],
+    )
     logging.debug("Aggregation: ok")
 
     # 3. rename columns so that we have MultiIndex columns
@@ -375,19 +446,19 @@ def main(
 
     # put interesting columns first
     important_columns = (
-        ["Peptide group"]
-        + cols2keep
+        cols2keepifpresent
+        + list(set(cols2keep).difference(cols2keepifpresent))
         + ratiocols
         + [pp for p in sample_pairs for pp in p]
     )
     for i, colname in enumerate(important_columns):
         df.insert(i, colname, df.pop(colname))
     logging.debug("Reorder columns: ok")
-
     logging.info("Writing results to output...")
     wb = openpyxl.Workbook()
 
     # avg sheet
+    _ = averaged_df.pop((label_level1_before_samples, "Peptide group"))
     column_types = dict(
         [(col, "percentage") for col in averaged_df.columns if col[1] in ["SE", "Mean"]]
         + [
@@ -398,11 +469,7 @@ def main(
     )
     ws = wb.create_sheet(title="Averaged over replicates")
     write_header(ws, averaged_df.columns.tolist())
-    write_content(
-        ws,
-        averaged_df,
-        column_types=column_types,
-    )
+    write_content(ws, averaged_df, column_types=column_types, merge_first_column=True)
 
     # handle bipolar behaviour of get_loc (1 vs multiple matches)
     loc = averaged_df.columns.get_level_values(1).get_loc("Mean")
@@ -442,8 +509,9 @@ def main(
         ]
     )
     ws = wb.create_sheet(title="Aggregated intensities")
+    _ = aggregated_df.pop((label_level1_before_samples, "Peptide group"))
     write_header(ws, aggregated_df.columns.tolist())
-    write_content(ws, aggregated_df, column_types=column_types)
+    write_content(ws, aggregated_df, column_types=column_types, merge_first_column=True)
 
     # handle bipolar behaviour of get_loc (1 vs multiple matches)
     loc = aggregated_df.columns.get_level_values(1).get_loc("Mean")
