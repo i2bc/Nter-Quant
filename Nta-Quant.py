@@ -168,7 +168,7 @@ def write_header(ws: openpyxl.worksheet.worksheet, columns: list) -> None:
 
 
 def write_content(
-    ws, df, column_types: dict = {}, merge_first_column: bool = False
+    ws, df, column_types: dict = {}, merge_columns: list[int] = []
 ) -> None:
     """
     write content of dataframe into a worksheet
@@ -195,6 +195,7 @@ def write_content(
         Color(rgb="D9B1B1B1"),  # 85% lightgrey
         Color(rgb="D9DDDDDD"),  # 85% lightergrey
     ]
+    to_merge = []
     for c, col in enumerate(df.columns, start=1):
         if isinstance(col, list) or isinstance(col, tuple):
             max_width = len(col[-1])
@@ -224,25 +225,41 @@ def write_content(
                     max_width = max(max_width, len(f"{value}"))
                 if c == 1:
                     add_to_cell(cell, font={"b": True})
-            if c == 1 and merge_first_column:
-                if value != mem:
-                    if r - mem_idx > 1:
-                        merge_counter += 1
-                        start_coord = ws.cell(row=mem_idx, column=c).coordinate
-                        end_coord = ws.cell(row=r - 1, column=c).coordinate
-                        ws.merge_cells(f"{start_coord}:{end_coord}")
-                        cell = ws.cell(row=mem_idx, column=c)
-                        add_to_cell(
-                            cell,
-                            alignment={"vertical": "center"},
-                            fill={
-                                "fgColor": merge_colours[merge_counter % 2],
-                                "fill_type": "solid",
-                            },
-                        )
-                    mem = value
-                    mem_idx = r
-        # adjust column width
+            if c in merge_columns:
+                if c == merge_columns[0]:
+                    if value != mem:
+                        if r - mem_idx > 1:
+                            merge_counter += 1
+                            start_coord = ws.cell(row=mem_idx, column=c).coordinate
+                            end_coord = ws.cell(row=r - 1, column=c).coordinate
+                            ws.merge_cells(f"{start_coord}:{end_coord}")
+                            cell = ws.cell(row=mem_idx, column=c)
+                            add_to_cell(
+                                cell,
+                                alignment={"vertical": "center"},
+                                fill={
+                                    "fgColor": merge_colours[merge_counter % 2],
+                                    "fill_type": "solid",
+                                },
+                            )
+                            to_merge.append((mem_idx, r - 1))
+                        mem = value
+                        mem_idx = r
+        if len(merge_columns) > 1 and c in merge_columns[1:]:
+            for r1, r2 in to_merge:
+                start_coord = ws.cell(row=r1, column=c).coordinate
+                end_coord = ws.cell(row=r2, column=c).coordinate
+                ws.merge_cells(f"{start_coord}:{end_coord}")
+                cell = ws.cell(row=r1, column=c)
+                add_to_cell(
+                    cell,
+                    alignment={"vertical": "center"},
+                    # fill={
+                    #     "fgColor": merge_colours[merge_counter % 2],
+                    #     "fill_type": "solid",
+                    # },
+                )
+            # adjust column width
         ws.column_dimensions[cell.column_letter].width = max_width + 2
 
 
@@ -290,7 +307,7 @@ def main(
     logging.info("Aggregating groups...")
 
     # add by default protein id and start to cols2keep
-    cols2keepifpresent = [protidcol, "Start"]
+    cols2keepifpresent = [protidcol, "Start", "Gene", "Protein Description"]
     to_rm = set()
     for col in cols2keepifpresent:
         if col in df.columns:
@@ -351,6 +368,11 @@ def main(
         aggregated_df[protidcol],
     )
     logging.debug("Aggregation: ok")
+
+    col = aggregated_df.pop(protidcol)
+    aggregated_df.insert(aggregated_df.shape[1], protidcol, col)
+    col = aggregated_df.pop("Peptide group")
+    aggregated_df.insert(aggregated_df.shape[1], "Peptide group", col)
 
     # 3. rename columns so that we have MultiIndex columns
     logging.debug("Renaming columns...")
@@ -458,7 +480,6 @@ def main(
     wb = openpyxl.Workbook()
 
     # avg sheet
-    _ = averaged_df.pop((label_level1_before_samples, "Peptide group"))
     column_types = dict(
         [(col, "percentage") for col in averaged_df.columns if col[1] in ["SE", "Mean"]]
         + [
@@ -469,7 +490,20 @@ def main(
     )
     ws = wb.create_sheet(title="Averaged over replicates")
     write_header(ws, averaged_df.columns.tolist())
-    write_content(ws, averaged_df, column_types=column_types, merge_first_column=True)
+    try:
+        idx = [
+            1,
+            averaged_df.columns.get_level_values(1).get_loc("Gene") + 1,
+            averaged_df.columns.get_level_values(1).get_loc("Protein Description") + 1,
+        ]
+    except:
+        idx = [1]
+    write_content(
+        ws,
+        averaged_df,
+        column_types=column_types,
+        merge_columns=idx,
+    )
 
     # handle bipolar behaviour of get_loc (1 vs multiple matches)
     loc = averaged_df.columns.get_level_values(1).get_loc("Mean")
@@ -509,9 +543,17 @@ def main(
         ]
     )
     ws = wb.create_sheet(title="Aggregated intensities")
-    _ = aggregated_df.pop((label_level1_before_samples, "Peptide group"))
     write_header(ws, aggregated_df.columns.tolist())
-    write_content(ws, aggregated_df, column_types=column_types, merge_first_column=True)
+    try:
+        idx = [
+            1,
+            aggregated_df.columns.get_level_values(1).get_loc("Gene") + 1,
+            aggregated_df.columns.get_level_values(1).get_loc("Protein Description")
+            + 1,
+        ]
+    except:
+        idx = [1]
+    write_content(ws, aggregated_df, column_types=column_types, merge_columns=idx)
 
     # handle bipolar behaviour of get_loc (1 vs multiple matches)
     loc = aggregated_df.columns.get_level_values(1).get_loc("Mean")
@@ -540,16 +582,31 @@ def main(
                 )
     logging.info("...average over peptides done!")
 
-    # input sheet
-    samplecols = np.concat(list(zip(*sample_pairs)), axis=0)
-    column_types = dict(
-        [(col, "percentage") for col in df.columns if col in ratiocols]
-        + [(col, "float") for col in df.columns if col in samplecols]
+    # correspondance table sheet
+    # peptide group, longest peptide sequence, list of all unique peptide sequences in this group
+    agg_dict = {
+        "Protein group": pd.NamedAgg(
+            column=protidcol,
+            aggfunc=lambda x: x.unique()[0],
+        ),
+        "Longest peptide sequence": pd.NamedAgg(
+            column="Peptide Sequence",
+            aggfunc=lambda x: x.loc[x.str.len().idxmax()],
+        ),
+        "All unique peptide sequences": pd.NamedAgg(
+            column="Peptide Sequence",
+            aggfunc=lambda x: ", ".join(sorted(x.unique())),
+        ),
+    }
+    table = (
+        df.groupby(["Peptide group"])
+        .agg(**agg_dict)
+        .reset_index()  # .set_index("Group")
     )
-    ws = wb.create_sheet(title="Individual data")
-    write_header(ws, df.columns.tolist())
-    write_content(ws, df, column_types=column_types)
-    logging.info("...input data done!")
+    ws = wb.create_sheet(title="Cross-reference table")
+    write_header(ws, table.columns.tolist())
+    write_content(ws, table)
+    logging.info("...cross-ref done!")
 
     # Remove the default sheet created with the workbook
     if "Sheet" in wb.sheetnames:
