@@ -55,7 +55,7 @@ def compute_ratios(df: pd.DataFrame, column_pairs: list[tuple[str]]) -> pd.DataF
         if not is_numeric_column(df, l) or not is_numeric_column(df, h):
             logger.warning("Columns %s and/or %s are not numeric", l, h)
             continue
-        new_name = l.replace("Light Intensity", "").strip()
+        new_name = l.split(" ")[0]
         ratios[new_name] = df[l].fillna(0) / (df[[l, h]].sum(axis=1))
     return ratios
 
@@ -287,15 +287,24 @@ def run_gui() -> dict:
 
 def find_longest_common_prefix(chain1: str, chain2: str) -> str:
     """Find longest common prefix of 2 strings"""
-    return chain1[: next(compress(count(), map(ne, chain1, chain2)))]
+    if chain1 != chain2:
+        return chain1[: next(compress(count(), map(ne, chain1, chain2)))]
+    else:
+        return chain1
 
 
 def find_replicates(column_pairs: list[list[str]]) -> list[list]:
-    """Find replicates within column pairs"""
+    """Find replicates within column pairs, we assume that the
+    basename is the string before the first space
+    """
     # assuming replicate names are identical except for number at end
+    logger.debug("finding replicates from %s", column_pairs)
     matchup = {}
     for p1, p2 in column_pairs:
-        common_name = find_longest_common_prefix(p1, p2).strip()
+        logger.debug("   %s %s", p1.split(" ")[0], p2.split(" ")[0])
+        common_name = find_longest_common_prefix(
+            p1.split(" ")[0], p2.split(" ")[0]
+        ).strip()
         res = re.search(r"^(.*\D)[\d]+$", common_name)
         if res:
             if res.groups(0)[0] not in matchup:

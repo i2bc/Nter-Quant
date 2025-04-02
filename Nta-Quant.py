@@ -53,7 +53,7 @@ except:
     __version__ = None
 
 # change logger level here: DEBUG, INFO, WARNING, ERROR, CRITICAL
-LOGLEVEL = logging.INFO
+LOGLEVEL = logging.DEBUG
 
 formatter = colorlog.ColoredFormatter(
     "%(log_color)s%(levelname)-8s%(reset)s [%(asctime)s] %(message)s",
