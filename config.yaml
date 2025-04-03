@@ -15,8 +15,6 @@ columns:
     - 'Start'
     - 'Protein ID'
     - 'Entry Name'
-    - 'Gene'
-    - 'Protein Description'
     - 'Mapped Genes'
     - 'Mapped Proteins'
   replicates: !!seq
