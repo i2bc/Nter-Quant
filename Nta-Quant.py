@@ -53,7 +53,7 @@ except:
     __version__ = None
 
 # change logger level here: DEBUG, INFO, WARNING, ERROR, CRITICAL
-LOGLEVEL = logging.DEBUG
+LOGLEVEL = logging.INFO
 
 formatter = colorlog.ColoredFormatter(
     "%(log_color)s%(levelname)-8s%(reset)s [%(asctime)s] %(message)s",
@@ -369,10 +369,17 @@ def main(
     )
     logging.debug("Aggregation: ok")
 
+    # add counts of number of lines with each protein id
+    counts = aggregated_df[protidcol].value_counts()
+    aggregated_df["Number in protein group"] = aggregated_df[protidcol].map(counts)
+
+    # move protidcol and peptide group col to back of table
     col = aggregated_df.pop(protidcol)
     aggregated_df.insert(aggregated_df.shape[1], protidcol, col)
     col = aggregated_df.pop("Peptide group")
     aggregated_df.insert(aggregated_df.shape[1], "Peptide group", col)
+    col = aggregated_df.pop("Number in protein group")
+    aggregated_df.insert(1, "Number in protein group", col)
 
     # 3. rename columns so that we have MultiIndex columns
     logging.debug("Renaming columns...")
@@ -495,6 +502,8 @@ def main(
             1,
             averaged_df.columns.get_level_values(1).get_loc("Gene") + 1,
             averaged_df.columns.get_level_values(1).get_loc("Protein Description") + 1,
+            averaged_df.columns.get_level_values(1).get_loc("Number in protein group")
+            + 1,
         ]
     except:
         idx = [1]
@@ -550,8 +559,11 @@ def main(
             aggregated_df.columns.get_level_values(1).get_loc("Gene") + 1,
             aggregated_df.columns.get_level_values(1).get_loc("Protein Description")
             + 1,
+            aggregated_df.columns.get_level_values(1).get_loc("Number in protein group")
+            + 1,
         ]
-    except:
+    except Exception as e:
+        logging.debug("%s", e)
         idx = [1]
     write_content(ws, aggregated_df, column_types=column_types, merge_columns=idx)
 
