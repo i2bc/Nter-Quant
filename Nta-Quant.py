@@ -440,14 +440,18 @@ def main(
         averaged_df[(group_name, "Mean")] = aggregated_df[mean_columns].mean(axis=1)
         # averaged_df[(group_name, "SE")] = aggregated_df[se_columns].mean(axis=1)
         # weighted mean
-        averaged_df[(group_name, "SE")] = pd.DataFrame(
+        tmp = pd.DataFrame(
             aggregated_df[se_columns].values * aggregated_df[n_columns].values
         ).sum(axis=1, skipna=True)
+        tmp.index = aggregated_df.index
+        averaged_df[(group_name, "SE")] = tmp
+        del tmp
         denominator = pd.DataFrame(
             ~aggregated_df[se_columns].isna().values * aggregated_df[n_columns].values
         ).sum(axis=1)
         denominator.index = averaged_df.index
         averaged_df[(group_name, "SE")] = averaged_df[(group_name, "SE")] / denominator
+        del denominator
         alternate_se = aggregated_df[mean_columns].apply(
             lambda x: x.dropna().std() / np.sqrt(x.dropna().count()), axis=1
         )
