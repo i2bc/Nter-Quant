@@ -310,6 +310,8 @@ def find_replicates(column_pairs: list[list[str]]) -> list[list]:
             if res.groups(0)[0] not in matchup:
                 matchup[res.groups(0)[0]] = []
             matchup[res.groups(0)[0]].append(common_name)
+        else:
+            matchup[common_name] = [common_name]
     return list(matchup.values())
 
 
