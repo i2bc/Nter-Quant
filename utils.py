@@ -239,7 +239,7 @@ def read_config_file(config_path: str = "config.yaml") -> dict:
     return {}
 
 
-def parse_cli_args() -> argparse.Namespace:
+def parse_cli_args_main() -> argparse.Namespace:
     """Parse command line arguments."""
 
     parser = argparse.ArgumentParser(
@@ -256,10 +256,10 @@ def parse_cli_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def run_gui() -> dict:
+def run_gui_main() -> dict:
     """Display GUI to get missing inputs from the user."""
     root = tk.Tk()
-    root.title("Nta-Quant")
+    root.title("Nter-Quant")
 
     # source: Matt Gregory, Alex Peters on StackOverflow
     # (https://stackoverflow.com/questions/111155/how-do-i-handle-the-window-close-event-in-tkinter)
@@ -315,10 +315,10 @@ def find_replicates(column_pairs: list[list[str]]) -> list[list]:
     return list(matchup.values())
 
 
-def get_input() -> dict:
+def get_input_main() -> dict:
     """Fetch and read input from multiple sources, priority order CLI > config > GUI"""
     config = read_config_file("config.yaml")
-    args = parse_cli_args()
+    args = parse_cli_args_main()
     # CLI > config > GUI
     input_file = args.input_file or (
         config and config.get("input_file")
@@ -327,11 +327,11 @@ def get_input() -> dict:
         args.outdir or (config and config.get("outdir")) or "results/"
     )  # Prefer CLI args over config
     outname = (
-        outdir or (config and config.get("outname")) or "combined_ion_label_quant"
-    )  # Prefer CLI args over config
+        config and config.get("outname")
+    ) or "combined_ion_label_quant"  # Prefer CLI args over config
 
     if not input_file or not os.path.exists(input_file):
-        info = run_gui()
+        info = run_gui_main()
     else:
         df = read_table(input_file, sep="\t")
         if not config.get("sample_pairs"):
@@ -406,4 +406,99 @@ def get_input() -> dict:
                 col1,
                 col2,
             )
+    return info
+
+
+# ----------
+
+
+def parse_cli_args_reformat() -> argparse.Namespace:
+    """Parse command line arguments."""
+
+    parser = argparse.ArgumentParser(
+        description=os.path.abspath(__file__)
+        + " [-i /path/to/combined_ion_label_quant_avg.csv /path/to/combined_ion_label_quant_aggr.csv /path/to/combined_ion_label_quant_ref.csv -o /path/to/outdir]"
+    )
+    parser.add_argument(
+        "-i",
+        "--input_files",
+        type=str,
+        help="Input file paths",
+        default=None,
+        nargs="+",
+    )
+    parser.add_argument(
+        "-o", "--outdir", type=str, help="Output directory path", default=None
+    )
+    parser.add_argument(
+        "-n", "--outname", type=str, help="Output basename", default=None
+    )
+
+    return parser.parse_args()
+
+
+def run_gui_reformat() -> dict:
+    """Display GUI to get missing inputs from the user."""
+    root = tk.Tk()
+    root.title("NterQuant-reformat")
+
+    def on_closing():
+        if tk.messagebox.askokcancel("Quit", "Do you want to quit?"):
+            root.destroy()
+            sys.exit()
+
+    app = gui.FileSelectorApp(root)
+    root.protocol("WM_DELETE_WINDOW", on_closing)
+    root.mainloop()
+
+    info = {}
+    info["sorted_file_paths"] = app.sorted_file_paths
+    info["outdir"] = app.output_path
+    info["outname"] = app.output_name
+
+    return info
+
+
+def get_input_reformat() -> dict:
+    """Fetch and read input from multiple sources, priority order CLI > GUI"""
+
+    args = parse_cli_args_reformat()
+    input_files = args.input_files
+    outdir = args.outdir or "results/"
+    outname = args.outname or "combined_ion_label_quant"
+
+    if not input_files:
+        info = run_gui_reformat()
+    else:
+        d_files = {}
+        for f in input_files:
+            res = re.search("(avg|aggr|ref).csv$", f)
+            if not res:
+                logger.warning("%s doesn't follow the proper file syntax", f)
+                continue
+            fileroot = re.sub("_avg.csv|_aggr.csv|_ref.csv", "", f)
+            if fileroot not in d_files:
+                d_files[fileroot] = {}
+            d_files[fileroot][res.groups()[0]] = f
+        for k, v in d_files.items():
+            if len(v) < 3:
+                msg = f"Missing files for {k}\nThere should be 3 files:\n"
+                extensions = ["_avg.csv", "_aggr.csv", "_ref.csv"]
+                msg += "\n".join([k + ext for ext in extensions])
+                logger.error(msg)
+                raise ValueError
+        info = {}
+        info["sorted_file_paths"] = d_files
+
+    # check output is specified
+    if not info.get("outdir"):
+        info["outdir"] = outdir
+
+    if not os.path.exists(info["outdir"]):
+        os.makedirs(info["outdir"], exist_ok=True)
+
+    # check output name is specified
+    if not info.get("outname"):
+        info["outname"] = outname
+
     return info
