@@ -12,7 +12,7 @@
 # https://choosealicense.com/licenses/gpl-3.0/
 
 """
-This is the main script of the MassSpec project.
+This is the main script of the MassSpec project NterQuant.
 
 Usage:
 `python3 this_script.py -h` for details
@@ -88,7 +88,7 @@ file_handler.setFormatter(
 # Add the file handler to the root logger
 logging.getLogger().addHandler(file_handler)
 logging.info(
-    "Running Nta-Quant - Copyright (c) 2024 I2BC (https://www.i2bc.paris-saclay.fr/) - GPL v3 License"
+    "Running Nter-Quant - Copyright (c) 2024 I2BC (https://www.i2bc.paris-saclay.fr/) - GPL v3 License"
 )
 logging.info(
     "For more informatin about this programme, please visit: https://forge.i2bc.paris-saclay.fr/redmine/projects/nta-quant/wiki"
