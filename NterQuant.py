@@ -192,7 +192,7 @@ def main(
     logging.debug("Aggregation: ok")
 
     # add counts of number of lines with each protein id
-    counts = aggregated_df[protidcol].value_counts()
+    counts = df[protidcol].value_counts()
     aggregated_df["Number in protein group"] = aggregated_df[protidcol].map(counts)
 
     # move protidcol and peptide group col to back of table
