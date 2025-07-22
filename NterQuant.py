@@ -111,16 +111,33 @@ def main(
     ratiocols = df_ratios.columns.to_list()
     df = pd.concat([df, df_ratios], axis=1)
 
-    ####################################################
-    # Step 2 - Aggregate over peptides from a same group
-
-    # 1. Identify peptide groups
+    # Identify peptide groups
     #    Condititions:
     #      - protein column has to match (i.e. same protein id)
     #      - identical Nter (i.e. one is a subset of the other)
     df = pd.concat([df, utils.group_sequences(df, protidcol, seqcol)], axis=1)
 
-    # 2. Compute stats (counts, average, std and standard error) per sample and per group
+    # Create summary table (1 peptide group per line)
+    agg_dict = {
+        "Protein group": pd.NamedAgg(
+            column=protidcol,
+            aggfunc=lambda x: x.unique()[0],
+        ),
+        "Longest peptide sequence": pd.NamedAgg(
+            column="Peptide Sequence",
+            aggfunc=lambda x: x.loc[x.str.len().idxmax()],
+        ),
+        "All unique peptide sequences": pd.NamedAgg(
+            column="Peptide Sequence",
+            aggfunc=lambda x: ", ".join(sorted(x.unique())),
+        ),
+    }
+    table = df.groupby(["Peptide group"]).agg(**agg_dict).reset_index()
+
+    ####################################################
+    # Step 2 - Aggregate over peptides from a same group
+
+    # Compute stats (counts, average, std and standard error) per sample and per group
     #    Count: Number of peptides within a group (same for all sample measurements)
     #    Mean: Average over all peptides
     #    SD: Standard deviation over all peptides
@@ -191,9 +208,15 @@ def main(
     )
     logging.debug("Aggregation: ok")
 
-    # add counts of number of lines with each protein id
-    counts = df[protidcol].value_counts()
-    aggregated_df["Number in protein group"] = aggregated_df[protidcol].map(counts)
+    # # add counts of number of lines within each protein group (=number of peptide groups within each protein group)
+    # counts = aggregated_df[protidcol].value_counts()
+    # aggregated_df["Number in protein group"] = aggregated_df[protidcol].map(counts)
+    # add counts of number of unique peptide sequences within each peptide group
+    aggregated_df["Number in protein group"] = aggregated_df["Peptide group"].map(
+        table.set_index("Peptide group")["All unique peptide sequences"].apply(
+            lambda x: len(x.split(","))
+        )
+    )
 
     # move protidcol and peptide group col to back of table
     col = aggregated_df.pop(protidcol)
@@ -317,25 +340,6 @@ def main(
     aggregated_df.to_csv(os.path.join(outdir, outname + "_aggr.csv"))
     logging.info("...average over peptides done!")
 
-    agg_dict = {
-        "Protein group": pd.NamedAgg(
-            column=protidcol,
-            aggfunc=lambda x: x.unique()[0],
-        ),
-        "Longest peptide sequence": pd.NamedAgg(
-            column="Peptide Sequence",
-            aggfunc=lambda x: x.loc[x.str.len().idxmax()],
-        ),
-        "All unique peptide sequences": pd.NamedAgg(
-            column="Peptide Sequence",
-            aggfunc=lambda x: ", ".join(sorted(x.unique())),
-        ),
-    }
-    table = (
-        df.groupby(["Peptide group"])
-        .agg(**agg_dict)
-        .reset_index()  # .set_index("Group")
-    )
     table.to_csv(os.path.join(outdir, outname + "_ref.csv"))
     logging.info("...cross-ref done!")
 
