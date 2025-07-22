@@ -592,8 +592,6 @@ def fuse_2_avg_tables(tab1, tab2):
 
     # add tab1-only lines
     df = pd.concat([df, tab1.loc[list(idxtab1)]], axis=0)
-    df.index = pd.MultiIndex.from_tuples(df.index)
-    df.rename_axis(index=tab1.index.names, inplace=True)
 
     # add tab2-only lines
     df = pd.concat([df, tab2.loc[list(idxtab2)]], axis=0)
@@ -635,7 +633,10 @@ def fuse_2_avg_tables(tab1, tab2):
                     newrow.loc[idx, col] = ", ".join(np.unique(val))
         df = pd.concat([df, newrow])
 
+    df.index = pd.MultiIndex.from_tuples(df.index)
+    df.rename_axis(index=tab1.index.names, inplace=True)
     df.reset_index(inplace=True)
+
     return df
 
 

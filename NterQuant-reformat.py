@@ -295,7 +295,7 @@ def main(input_csvs, outdir, outname):
                 )
                 averaged_df = utils.fuse_2_avg_tables(
                     averaged_df.copy(),
-                    subaveraged_df,
+                    subaveraged_df.copy(),
                 )
                 del subaveraged_df
 
@@ -305,7 +305,7 @@ def main(input_csvs, outdir, outname):
                 )
                 aggregated_df = utils.fuse_2_avg_tables(
                     aggregated_df.copy(),
-                    subaggregated_df,
+                    subaggregated_df.copy(),
                 )
                 del subaggregated_df
 

@@ -20,9 +20,10 @@ Install git or create an environment with git:
 
 ### create the exe with pyinstaller
 
-Clone the git repo
+Clone the git repo and create the virtual env
 ```PowerShell
 mamba run -n git git clone https://forge.i2bc.paris-saclay.fr/git/nta-quant/nta-quant.git
+mamba env create -f env.yaml -p .\env
 ```
 
 Then
@@ -32,13 +33,13 @@ commit_hash=$(git rev-parse --short HEAD)
 # Create a version file
 echo "__version__ = '$commit_hash'" > version.py
 
-mamba env create -f env.yaml -p .\env
+# Run one of the lines below
 # build the exe from the py script - hidden import is added to make sure pyinstaller doesn't forget that module
-mamba run -p .\env pyinstaller --hidden-import "openpyxl.cell._writer" --onefile Nta-Quant.py
+mamba run -p .\env pyinstaller --hidden-import "openpyxl.cell._writer" --onefile NterQuant.py
 # or directly from the spec file
-mamba run -p .\env pyinstaller .\Nta-Quant.spec
+mamba run -p .\env pyinstaller .\NterQuant.spec
 # or to make loading and execution quicker, you can use the --onedir option instead of --onefile
-mamba run -p .\env pyinstaller --hidden-import "openpyxl.cell._writer" --onedir Nta-Quant.py
+mamba run -p .\env pyinstaller --hidden-import "openpyxl.cell._writer" --onedir NterQuant.py
 ```
 
-The exe will be generated within a `dist` folder and should be executable from any Windows with needing Python installation
+The exe will be generated within a `dist` folder and should be executable from any Windows without needing Python installation
