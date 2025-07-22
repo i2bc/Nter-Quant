@@ -25,6 +25,9 @@ Requirements:
 - pandas (tested with v2.2.3)
 - numpy (tested with v2.1.3)
 """
+import warnings
+
+warnings.simplefilter(action="ignore", category=FutureWarning)
 
 import os
 import time
@@ -32,6 +35,7 @@ import logging
 import datetime
 import numpy as np
 import pandas as pd
+import string
 import colorlog
 import openpyxl
 from openpyxl.styles import (
@@ -271,11 +275,110 @@ def write_content(
 
 def main(input_csvs, outdir, outname):
 
-    files = input_csvs[list(input_csvs.keys())[0]]
-    avgfile, aggrfile, reffile = files.get("avg"), files.get("aggr"), files.get("ref")
-    averaged_df = pd.read_csv(avgfile, index_col=0, header=[0, 1])
-    aggregated_df = pd.read_csv(aggrfile, index_col=0, header=[0, 1])
-    table = pd.read_csv(reffile, index_col=0, header=0)
+    if len(input_csvs) > 1:
+        # needs fusing
+        for it, v in enumerate(input_csvs.values()):
+            if it == 0:
+                averaged_df = utils.add_letter_to_sample_columns(
+                    pd.read_csv(v["avg"], index_col=0, header=[0, 1]),
+                    string.ascii_uppercase[it],
+                )
+                aggregated_df = utils.add_letter_to_sample_columns(
+                    pd.read_csv(v["aggr"], index_col=0, header=[0, 1]),
+                    string.ascii_uppercase[it],
+                )
+                table = pd.read_csv(v["ref"], index_col=0, header=0)
+            else:
+                subaveraged_df = utils.add_letter_to_sample_columns(
+                    pd.read_csv(v["avg"], index_col=0, header=[0, 1]),
+                    string.ascii_uppercase[it],
+                )
+                averaged_df = utils.fuse_2_avg_tables(
+                    averaged_df.copy(),
+                    subaveraged_df,
+                )
+                del subaveraged_df
+
+                subaggregated_df = utils.add_letter_to_sample_columns(
+                    pd.read_csv(v["aggr"], index_col=0, header=[0, 1]),
+                    string.ascii_uppercase[it],
+                )
+                aggregated_df = utils.fuse_2_avg_tables(
+                    aggregated_df.copy(),
+                    subaggregated_df,
+                )
+                del subaggregated_df
+
+                equivalencies = {
+                    ll: i
+                    for i, l in enumerate(
+                        averaged_df[("Additional information", "Peptide group")]
+                    )
+                    for ll in str(l).split(", ")
+                }
+
+                averaged_df[("Additional information", "Peptide group")] = averaged_df[
+                    ("Additional information", "Peptide group")
+                ].apply(lambda x: equivalencies.get(str(x).split(", ", maxsplit=1)[0]))
+                aggregated_df[("Additional information", "Peptide group")] = (
+                    aggregated_df[("Additional information", "Peptide group")].apply(
+                        lambda x: equivalencies.get(str(x).split(", ", maxsplit=1)[0])
+                    )
+                )
+
+                subtable = pd.read_csv(v["ref"], index_col=0, header=0)
+                subtable["Peptide group"] = subtable["Peptide group"].apply(
+                    lambda x, it=it: f"B{x}"
+                )
+
+                table = utils.fuse_2_ref_tables(
+                    table.copy(), subtable.copy(), equivalencies
+                )
+
+                del subtable
+                del equivalencies
+
+        aggregated_df[
+            ("Protein and peptide information", "Number in protein group")
+        ] = aggregated_df[("Additional information", "Peptide group")].map(
+            table.set_index("Peptide group")["All unique peptide sequences"].apply(
+                lambda x: len(x.split(","))
+            )
+        )
+        averaged_df[
+            ("Protein and peptide information", "Number in protein group")
+        ] = averaged_df[("Additional information", "Peptide group")].map(
+            table.set_index("Peptide group")["All unique peptide sequences"].apply(
+                lambda x: len(x.split(","))
+            )
+        )
+
+    else:
+        files = input_csvs[list(input_csvs.keys())[0]]
+        avgfile, aggrfile, reffile = (
+            files.get("avg"),
+            files.get("aggr"),
+            files.get("ref"),
+        )
+        averaged_df = pd.read_csv(avgfile, index_col=0, header=[0, 1])
+        aggregated_df = pd.read_csv(aggrfile, index_col=0, header=[0, 1])
+        table = pd.read_csv(reffile, index_col=0, header=0)
+
+    averaged_df.sort_values(
+        [
+            ("Protein and peptide information", "Protein group"),
+            ("Protein and peptide information", "Start"),
+        ],
+        inplace=True,
+    )
+    aggregated_df.sort_values(
+        [
+            ("Protein and peptide information", "Protein group"),
+            ("Protein and peptide information", "Start"),
+        ],
+        inplace=True,
+    )
+    table.sort_values(["Protein group", "Peptide group"], inplace=True)
 
     wb = openpyxl.Workbook()
 
@@ -295,8 +398,8 @@ def main(input_csvs, outdir, outname):
             1,
             averaged_df.columns.get_level_values(1).get_loc("Gene") + 1,
             averaged_df.columns.get_level_values(1).get_loc("Protein Description") + 1,
-            averaged_df.columns.get_level_values(1).get_loc("Number in protein group")
-            + 1,
+            # averaged_df.columns.get_level_values(1).get_loc("Number in protein group")
+            # + 1,
         ]
     except:
         idx = [1]
@@ -352,8 +455,8 @@ def main(input_csvs, outdir, outname):
             aggregated_df.columns.get_level_values(1).get_loc("Gene") + 1,
             aggregated_df.columns.get_level_values(1).get_loc("Protein Description")
             + 1,
-            aggregated_df.columns.get_level_values(1).get_loc("Number in protein group")
-            + 1,
+            # aggregated_df.columns.get_level_values(1).get_loc("Number in protein group")
+            # + 1,
         ]
     except Exception as e:
         logging.debug("%s", e)

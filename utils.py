@@ -14,6 +14,9 @@
 """
 Accessory function within the MassSpec project
 """
+import warnings
+
+warnings.simplefilter(action="ignore", category=FutureWarning)
 
 import os
 import logging
@@ -27,6 +30,7 @@ import tkinter as tk
 import numpy as np
 import yaml
 import pandas as pd
+import string
 
 # import custom modules
 import gui
@@ -252,6 +256,9 @@ def parse_cli_args_main() -> argparse.Namespace:
     parser.add_argument(
         "-o", "--outdir", type=str, help="Output directory path", default=None
     )
+    parser.add_argument(
+        "-n", "--outname", type=str, help="Output basename", default=None
+    )
 
     return parser.parse_args()
 
@@ -327,7 +334,7 @@ def get_input_main() -> dict:
         args.outdir or (config and config.get("outdir")) or "results/"
     )  # Prefer CLI args over config
     outname = (
-        config and config.get("outname")
+        args.outname or config and config.get("outname")
     ) or "combined_ion_label_quant"  # Prefer CLI args over config
 
     if not input_file or not os.path.exists(input_file):
@@ -502,3 +509,170 @@ def get_input_reformat() -> dict:
         info["outname"] = outname
 
     return info
+
+
+def add_letter_to_sample_columns(tab, letter):
+    # sample headers don't have a standard name, so they
+    # have to be identified by elimination
+    prefix_header = "Protein and peptide information"
+    suffix_header = "Additional information"
+
+    # add letter to make sample columns unique per tab
+    samples = set(
+        [
+            s
+            for s in tab.columns.get_level_values(0)
+            if s not in [prefix_header, suffix_header]
+        ]
+    )
+    d_newname = {
+        s: "\n".join([s.split("\n")[0] + f" {letter}"] + s.split("\n")[1:])
+        for s in samples
+    }
+    tab.columns = tab.columns.set_levels(
+        [d_newname.get(s, s) for s in np.unique(tab.columns.get_level_values(0))],
+        level=0,
+    )
+    return tab
+
+
+def fuse_2_avg_tables(tab1, tab2):
+
+    prefix_header = "Protein and peptide information"
+    suffix_header = "Additional information"
+
+    protgroup_header = (prefix_header, "Protein group")
+    protstart_header = (prefix_header, "Start")
+    pepgroup_header = (suffix_header, "Peptide group")
+    protnb_header = (prefix_header, "Number in protein group")
+    protcount_header = (prefix_header, "Count")
+    peplen_header = (prefix_header, "Longest Peptide Sequence")
+
+    # set as index for easier mapping
+    tab1.set_index([protgroup_header, protstart_header], inplace=True)
+    tab2.set_index([protgroup_header, protstart_header], inplace=True)
+
+    # identify rows (peptides) that are in common and those that are unique per tab
+    common_idx = set(tab1.index.to_list()).intersection(tab2.index.to_list())
+    idxtab1 = set(tab1.index.to_list()).difference(tab2.index.to_list())
+    idxtab2 = set(tab2.index.to_list()).difference(tab1.index.to_list())
+
+    # identify info columns, additional info columuns & sample columns in tab1 & 2
+    infocols = np.unique(
+        tab1.columns.get_level_values(1)[
+            np.where(tab1.columns.get_level_values(0) == prefix_header)
+        ].to_list()
+        + tab2.columns.get_level_values(1)[
+            np.where(tab2.columns.get_level_values(0) == prefix_header)
+        ].to_list()
+    )
+    infocols = [(prefix_header, col) for col in infocols]
+    addcols = np.unique(
+        tab1.columns.get_level_values(1)[
+            np.where(tab1.columns.get_level_values(0) == suffix_header)
+        ].to_list()
+        + tab2.columns.get_level_values(1)[
+            np.where(tab2.columns.get_level_values(0) == suffix_header)
+        ].to_list()
+    )
+    addcols = [(suffix_header, col) for col in addcols]
+    samples = list(
+        dict.fromkeys(
+            [col for col in tab1.columns.to_list() if col not in infocols + addcols]
+            + [col for col in tab2.columns.to_list() if col not in infocols + addcols]
+        )
+    )
+
+    # add tab letter to peptide group - but only to second table
+    tab2[pepgroup_header] = tab2[pepgroup_header].apply(lambda x: f"B{x}")
+
+    # start fusing lines that are unique in each tab
+    df = pd.DataFrame(columns=infocols + samples + addcols)
+    df.columns = pd.MultiIndex.from_tuples(df.columns)
+
+    # add tab1-only lines
+    df = pd.concat([df, tab1.loc[list(idxtab1)]], axis=0)
+    df.index = pd.MultiIndex.from_tuples(df.index)
+    df.rename_axis(index=tab1.index.names, inplace=True)
+
+    # add tab2-only lines
+    df = pd.concat([df, tab2.loc[list(idxtab2)]], axis=0)
+
+    # add lines in common
+    for idx in common_idx:
+        # fuse the columns...
+        row1 = tab1.loc[[idx]]
+        row2 = tab2.loc[[idx]]
+        newrow = pd.DataFrame(columns=infocols + samples + addcols)
+        newrow.columns = pd.MultiIndex.from_tuples(newrow.columns)
+        newrow[samples] = pd.concat(
+            [
+                row1[[c for c in samples if c in row1.columns]],
+                row2[[c for c in samples if c in row2.columns]],
+            ],
+            axis=1,
+        )
+        for col in infocols + addcols:
+            if col in [protnb_header, protcount_header]:
+                val = row1.loc[idx, col] + row2.loc[idx, col]
+                newrow.loc[idx, col] = val
+            elif col == peplen_header:
+                seq1 = row1.loc[idx, col]
+                seq2 = row2.loc[idx, col]
+                if len(seq1) > len(seq2):
+                    newrow.loc[idx, col] = seq1
+                else:
+                    newrow.loc[idx, col] = seq2
+            else:
+                val = []
+                if col in row1.columns:
+                    if not pd.isnull(row1.loc[idx, col]):
+                        val.append(str(row1.loc[idx, col]))
+                if col in row2.columns:
+                    if not pd.isnull(row2.loc[idx, col]):
+                        val.append(str(row2.loc[idx, col]))
+                if val:
+                    newrow.loc[idx, col] = ", ".join(np.unique(val))
+        df = pd.concat([df, newrow])
+
+    df.reset_index(inplace=True)
+    return df
+
+
+def fuse_2_ref_tables(tab1, tab2, equivalencies):
+
+    tab1["Peptide group"] = tab1["Peptide group"].apply(
+        lambda x, d=equivalencies: d.get(str(x))
+    )
+    tab2["Peptide group"] = tab2["Peptide group"].apply(
+        lambda x, d=equivalencies: d.get(str(x))
+    )
+
+    tab1["Peptide group"] = tab1["Peptide group"].astype(int)
+    tab2["Peptide group"] = tab2["Peptide group"].astype(int)
+
+    tab = (
+        pd.concat([tab1, tab2])
+        .groupby(["Protein group", "Peptide group"])
+        .agg(
+            **{
+                "Longest peptide sequence": pd.NamedAgg(
+                    column="Longest peptide sequence",
+                    aggfunc=lambda x: x.loc[x.str.len().idxmax()],
+                ),
+                "All unique peptide sequences": pd.NamedAgg(
+                    column="All unique peptide sequences",
+                    aggfunc=lambda x: ", ".join(
+                        sorted(
+                            np.unique([ll for l in x.str.split(", ") for ll in l]),
+                            key=len,
+                        )
+                    ),
+                ),
+            }
+        )
+        .reset_index()
+    )
+
+    tab["Peptide group"] = tab["Peptide group"].astype(int)
+    return tab
