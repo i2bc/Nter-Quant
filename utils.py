@@ -659,7 +659,9 @@ def fuse_2_ref_tables(tab1, tab2, equivalencies):
             **{
                 "Longest peptide sequence": pd.NamedAgg(
                     column="Longest peptide sequence",
-                    aggfunc=lambda x: x.loc[x.str.len().idxmax()],
+                    aggfunc=lambda x: x.iloc[
+                        np.argmax(list(map(len, x)))
+                    ],  # x.loc[x.str.len().idxmax()],
                 ),
                 "All unique peptide sequences": pd.NamedAgg(
                     column="All unique peptide sequences",
