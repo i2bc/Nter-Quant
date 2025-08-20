@@ -25,6 +25,7 @@ import utils
 
 # Set up logger
 logger = logging.getLogger(__name__)
+MAX_NUM_FILES = 6
 
 
 class ColumnSelectorApp:
@@ -538,9 +539,18 @@ class FileSelectorApp:
                         msg += "\n".join([k + ext for ext in extensions])
                         messagebox.showerror("Error", msg)
                         logger.error(msg)
-                        raise ValueError
+                        raise ValueError(msg)
 
                 self.sorted_file_paths = d_files
+                if len(self.sorted_file_paths) > MAX_NUM_FILES:
+                    messagebox.showerror(
+                        "Error", f"Please upload less than {MAX_NUM_FILES} samples"
+                    )
+                    logger.error(
+                        "Too many input files, please limit to %d samples",
+                        MAX_NUM_FILES,
+                    )
+                    raise ValueError("Too many input files")
                 return True
             except Exception:
                 messagebox.showerror("Error", f"Failed to load file: {self.file_paths}")
