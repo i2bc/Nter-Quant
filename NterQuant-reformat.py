@@ -25,27 +25,28 @@ Requirements:
 - pandas (tested with v2.2.3)
 - numpy (tested with v2.1.3)
 """
+
 import warnings
 
 warnings.simplefilter(action="ignore", category=FutureWarning)
 
-import os
-import time
-import logging
 import datetime
-import numpy as np
-import pandas as pd
+import logging
+import os
 import string
+import time
+
 import colorlog
+import numpy as np
 import openpyxl
+import pandas as pd
 from openpyxl.styles import (
-    Border,
-    Side,
-    NamedStyle,
     Alignment,
+    Border,
+    Color,
     Font,
     PatternFill,
-    Color,
+    Side,
 )
 
 # import custom modules
@@ -53,7 +54,7 @@ import utils
 
 try:
     from version import __version__
-except:
+except ImportError:
     __version__ = None
 
 # change logger level here: DEBUG, INFO, WARNING, ERROR, CRITICAL
@@ -104,7 +105,7 @@ def add_to_cell(cell, **kwargs):
     for k, v in kwargs.items():
         if k == "border":
             newparams = {}
-            for param in cell.border.__dict__.keys():
+            for param in cell.border.__dict__:
                 if param in v:
                     newparams[param] = v[param]
                 else:
@@ -112,7 +113,7 @@ def add_to_cell(cell, **kwargs):
             cell.border = Border(**newparams)
         if k == "alignment":
             newparams = {}
-            for param in cell.alignment.__dict__.keys():
+            for param in cell.alignment.__dict__:
                 if param in v:
                     newparams[param] = v[param]
                 else:
@@ -122,7 +123,7 @@ def add_to_cell(cell, **kwargs):
             cell.number_format = v
         if k == "font":
             newparams = {}
-            for param in cell.font.__dict__.keys():
+            for param in cell.font.__dict__:
                 if param in v:
                     newparams[param] = v[param]
                 else:
@@ -139,7 +140,7 @@ def write_header(ws: openpyxl.worksheet.worksheet, columns: list) -> None:
     write header of a dataframe given as list
     (or list of lists if multilevel) into a worksheet
     """
-    if isinstance(columns[0], list) or isinstance(columns[0], tuple):
+    if isinstance(columns[0], (list, tuple)):
         columns = list(zip(*columns))
     else:
         columns = [columns]
@@ -178,7 +179,7 @@ def write_header(ws: openpyxl.worksheet.worksheet, columns: list) -> None:
 
 
 def write_content(
-    ws, df, column_types: dict = {}, merge_columns: list[int] = []
+    ws, df, column_types: dict | None = None, merge_columns: list[int] | None = None
 ) -> None:
     """
     write content of dataframe into a worksheet
@@ -186,6 +187,10 @@ def write_content(
     - int, float, str, percentage
     merge_first_column: bool, merge cells within the first column that are identical
     """
+    if merge_columns is None:
+        merge_columns = []
+    if column_types is None:
+        column_types = {}
     skip = 1
     if isinstance(df.columns, pd.MultiIndex):
         skip = df.columns.nlevels
@@ -207,7 +212,7 @@ def write_content(
     ]
     to_merge = []
     for c, col in enumerate(df.columns, start=1):
-        if isinstance(col, list) or isinstance(col, tuple):
+        if isinstance(col, (list, tuple)):
             max_width = len(col[-1])
         else:
             max_width = len(col)
@@ -235,26 +240,24 @@ def write_content(
                     max_width = max(max_width, len(f"{value}"))
                 if c == 1:
                     add_to_cell(cell, font={"b": True})
-            if c in merge_columns:
-                if c == merge_columns[0]:
-                    if value != mem:
-                        if r - mem_idx > 1:
-                            merge_counter += 1
-                            start_coord = ws.cell(row=mem_idx, column=c).coordinate
-                            end_coord = ws.cell(row=r - 1, column=c).coordinate
-                            ws.merge_cells(f"{start_coord}:{end_coord}")
-                            cell = ws.cell(row=mem_idx, column=c)
-                            add_to_cell(
-                                cell,
-                                alignment={"vertical": "center"},
-                                fill={
-                                    "fgColor": merge_colours[merge_counter % 2],
-                                    "fill_type": "solid",
-                                },
-                            )
-                            to_merge.append((mem_idx, r - 1))
-                        mem = value
-                        mem_idx = r
+            if c in merge_columns and c == merge_columns[0] and value != mem:
+                if r - mem_idx > 1:
+                    merge_counter += 1
+                    start_coord = ws.cell(row=mem_idx, column=c).coordinate
+                    end_coord = ws.cell(row=r - 1, column=c).coordinate
+                    ws.merge_cells(f"{start_coord}:{end_coord}")
+                cell = ws.cell(row=mem_idx, column=c)
+                add_to_cell(
+                    cell,
+                    alignment={"vertical": "center"},
+                    fill={
+                        "fgColor": merge_colours[merge_counter % 2],
+                        "fill_type": "solid",
+                    },
+                )
+                to_merge.append((mem_idx, r - 1))
+            mem = value
+            mem_idx = r
         if len(merge_columns) > 1 and c in merge_columns[1:]:
             for r1, r2 in to_merge:
                 start_coord = ws.cell(row=r1, column=c).coordinate
@@ -319,10 +322,16 @@ def main(input_csvs, outdir, outname):
 
                 averaged_df[("Additional information", "Peptide group")] = averaged_df[
                     ("Additional information", "Peptide group")
-                ].apply(lambda x: equivalencies.get(str(x).split(", ", maxsplit=1)[0]))
+                ].apply(
+                    lambda x, equiv=equivalencies: equiv.get(
+                        str(x).split(", ", maxsplit=1)[0]
+                    )
+                )
                 aggregated_df[("Additional information", "Peptide group")] = (
                     aggregated_df[("Additional information", "Peptide group")].apply(
-                        lambda x: equivalencies.get(str(x).split(", ", maxsplit=1)[0])
+                        lambda x, equiv=equivalencies: equiv.get(
+                            str(x).split(", ", maxsplit=1)[0]
+                        )
                     )
                 )
 
@@ -345,16 +354,16 @@ def main(input_csvs, outdir, outname):
                 lambda x: len(x.split(","))
             )
         )
-        averaged_df[
-            ("Protein and peptide information", "Number in protein group")
-        ] = averaged_df[("Additional information", "Peptide group")].map(
-            table.set_index("Peptide group")["All unique peptide sequences"].apply(
-                lambda x: len(x.split(","))
+        averaged_df[("Protein and peptide information", "Number in protein group")] = (
+            averaged_df[("Additional information", "Peptide group")].map(
+                table.set_index("Peptide group")["All unique peptide sequences"].apply(
+                    lambda x: len(x.split(","))
+                )
             )
         )
 
     else:
-        files = input_csvs[list(input_csvs.keys())[0]]
+        files = input_csvs[next(iter(input_csvs.keys()))]
         avgfile, aggrfile, reffile = (
             files.get("avg"),
             files.get("aggr"),
@@ -401,7 +410,7 @@ def main(input_csvs, outdir, outname):
             # averaged_df.columns.get_level_values(1).get_loc("Number in protein group")
             # + 1,
         ]
-    except:
+    except Exception:
         idx = [1]
     write_content(
         ws,
@@ -505,7 +514,7 @@ def main(input_csvs, outdir, outname):
         wb.save(
             os.path.join(
                 outdir,
-                f"{outname}_{str(datetime.datetime.today().strftime('%Y%m%d_%H%M%S'))}.xlsx",
+                f"{outname}_{datetime.datetime.now().strftime('%Y%m%d_%H%M%S')!s}.xlsx",
             )
         )
     else:
@@ -518,7 +527,6 @@ def main(input_csvs, outdir, outname):
 
 
 if __name__ == "__main__":
-
     # avgfile = "results/combined_ion_label_quant_avg.csv"
     # aggrfile = "results/combined_ion_label_quant_aggr.csv"
     # reffile = "results/combined_ion_label_quant_ref.csv"
@@ -535,7 +543,7 @@ if __name__ == "__main__":
 
     except SystemExit:
         logging.info("Execution aborted by user...")
-    except:
+    except Exception:
         logging.exception("Something went wrong...")
         time.sleep(30)
         raise

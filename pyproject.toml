@@ -1,0 +1,12 @@
+[tool.ruff]
+line-length = 88
+target-version = "py312"
+
+[tool.ruff.lint]
+# LOG015: the project uses the root logger throughout (logging.*); converting
+# every call site to a module logger is out of scope and behaviour-neutral.
+# EXE001: the scripts carry a `#! python3` shebang but are not chmod +x;
+# they are intended to be run via `python3 <script>.py`, not directly.
+# BLE001: broad `except Exception` blocks are used deliberately around pandas
+# get_loc() calls where multiple exception types can legitimately occur.
+ignore = ["LOG015", "EXE001", "BLE001"]

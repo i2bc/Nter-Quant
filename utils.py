@@ -14,23 +14,24 @@
 """
 Accessory function within the MassSpec project
 """
+
 import warnings
 
 warnings.simplefilter(action="ignore", category=FutureWarning)
 
-import os
-import logging
 import argparse
+import logging
 import math
+import os
 import re
 import sys
+import tkinter as tk
 from itertools import combinations, compress, count
 from operator import ne
-import tkinter as tk
+
 import numpy as np
-import yaml
 import pandas as pd
-import string
+import yaml
 
 # import custom modules
 import gui
@@ -87,7 +88,6 @@ def group_sequences(df: pd.DataFrame, groupby: str, seqcol: str) -> pd.DataFrame
     # output is byte-identical to the original implementation.
     npos = len(df)
     seqs = df[seqcol].to_numpy()
-    seq_pos = df.index.values  # parallel position <-> label mapping (ordering)
     group_ids = np.full(npos, np.nan, dtype=np.float64)
 
     groups = pd.DataFrame(index=df.index, columns=["Peptide group"])
@@ -322,13 +322,11 @@ def reorder_columns(df: pd.DataFrame, search_words: list) -> pd.DataFrame:
     idx = [
         bool(
             re.search(
-                r"(?=("
-                + "|".join(list(map(lambda s: s.lower(), search_words)))
-                + r"))",
+                r"(?=(" + "|".join([s.lower() for s in search_words]) + r"))",
                 st,
             )
         )
-        for st in map(lambda s: s.lower(), df.columns)
+        for st in (s.lower() for s in df.columns)
     ]
 
     for i, colname in enumerate(df.columns[idx]):
@@ -623,13 +621,11 @@ def add_letter_to_sample_columns(tab, letter):
     suffix_header = "Additional information"
 
     # add letter to make sample columns unique per tab
-    samples = set(
-        [
-            s
-            for s in tab.columns.get_level_values(0)
-            if s not in [prefix_header, suffix_header]
-        ]
-    )
+    samples = {
+        s
+        for s in tab.columns.get_level_values(0)
+        if s not in [prefix_header, suffix_header]
+    }
     d_newname = {
         s: "\n".join([s.split("\n")[0] + f" {letter}"] + s.split("\n")[1:])
         for s in samples
@@ -728,12 +724,10 @@ def fuse_2_avg_tables(tab1, tab2):
                     newrow.loc[idx, col] = seq2
             else:
                 val = []
-                if col in row1.columns:
-                    if not pd.isnull(row1.loc[idx, col]):
-                        val.append(str(row1.loc[idx, col]))
-                if col in row2.columns:
-                    if not pd.isnull(row2.loc[idx, col]):
-                        val.append(str(row2.loc[idx, col]))
+                if col in row1.columns and not pd.isnull(row1.loc[idx, col]):
+                    val.append(str(row1.loc[idx, col]))
+                if col in row2.columns and not pd.isnull(row2.loc[idx, col]):
+                    val.append(str(row2.loc[idx, col]))
                 if val:
                     newrow.loc[idx, col] = ", ".join(np.unique(val))
         df = pd.concat([df, newrow])

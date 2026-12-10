@@ -26,19 +26,20 @@ Requirements:
 - numpy (tested with v2.1.3)
 """
 
+import logging
 import os
 import time
-import logging
+
+import colorlog
 import numpy as np
 import pandas as pd
-import colorlog
 
 # import custom modules
 import utils
 
 try:
     from version import __version__
-except:
+except ImportError:
     __version__ = None
 
 # change logger level here: DEBUG, INFO, WARNING, ERROR, CRITICAL
@@ -93,7 +94,7 @@ def main(
     seqcol: str,
     sample_pairs: list,
     replicates: list,
-    cols2keep: list = [],
+    cols2keep: list | None = None,
 ) -> None:
     """Main function of this script. Runs 3 main steps:
     1. compute light fraction
@@ -107,6 +108,8 @@ def main(
     # calculate ratio light/(light+heavy)
     # _if light or heavy is missing, replace with 0
     # _if both are missing, leave NaN
+    if cols2keep is None:
+        cols2keep = []
     df_ratios = utils.compute_ratios(df, sample_pairs)
     ratiocols = df_ratios.columns.to_list()
     df = pd.concat([df, df_ratios], axis=1)
@@ -171,7 +174,9 @@ def main(
 
     ## aggregate all aggregations in a single groupby pass (faster than many)
     logging.info("Aggregating groups in a single pass...")
-    aggregated_df = utils.aggregate_dataframe(df, seqcol, ratiocols, cols2keep).reset_index()
+    aggregated_df = utils.aggregate_dataframe(
+        df, seqcol, ratiocols, cols2keep
+    ).reset_index()
 
     for i, colname in enumerate(cols2keepifpresent):
         aggregated_df.insert(i + 1, colname, aggregated_df.pop(colname))
@@ -220,12 +225,7 @@ def main(
     new_columns = []
     initial = True
     for col in aggregated_df.columns:
-        if (
-            col.startswith("Mean ")
-            or col.startswith("SD ")
-            or col.startswith("SE ")
-            or col.startswith("N ")
-        ):
+        if col.startswith(("Mean ", "SD ", "SE ", "N ")):
             initial = False
             if col.startswith("N "):  # rename "N"
                 new_columns.append((col.split(" ", 1)[1], "Total peptide number"))
@@ -339,7 +339,6 @@ def main(
 
 
 if __name__ == "__main__":
-
     try:
         info = utils.get_input_main()
         main(
@@ -354,7 +353,7 @@ if __name__ == "__main__":
         )
     except SystemExit:
         logging.info("Execution aborted by user...")
-    except:
+    except Exception:
         logging.exception("Something went wrong...")
         time.sleep(30)
         raise

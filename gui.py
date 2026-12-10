@@ -15,13 +15,13 @@
 Accessory Class for GUI in MassSpec project
 """
 
+import logging
 import os
 import re
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
-import logging
-import utils
 
+import utils
 
 # Set up logger
 logger = logging.getLogger(__name__)
@@ -444,7 +444,7 @@ class ColumnSelectorApp:
             self.frames[key],
             text="\n\n\n".join(
                 [
-                    f"{i+1}: " + ", ".join(group)
+                    f"{i + 1}: " + ", ".join(group)
                     for i, group in enumerate(self.replicates)
                 ]
             ),
@@ -729,7 +729,6 @@ have unique basenames from one experiment to the other.""",
 
 
 if __name__ == "__main__":
-
     root = tk.Tk()
     root.title("MS input prompt")
     root.geometry("500x400")
