@@ -17,6 +17,7 @@ colorlog = "6.9.0.*"
 # Dev / CI tooling (lint & formatting).
 [feature.dev.dependencies]
 ruff = "0.17.*"
+pre-commit = "*"
 
 # Build dependency (Windows exe packaging).
 [feature.build.dependencies]
