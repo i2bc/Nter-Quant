@@ -6,3 +6,5 @@ dist/
 env/
 __pycache__/
 .env/
+execution_history.log
+reformat_history.log

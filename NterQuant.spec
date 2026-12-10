@@ -2,7 +2,7 @@
 
 
 a = Analysis(
-    ['Nta-Quant.py'],
+    ['NterQuant.py'],
     pathex=[],
     binaries=[],
     datas=[],
@@ -21,7 +21,7 @@ exe = EXE(
     a.scripts,
     [],
     exclude_binaries=True,
-    name='Nta-Quant',
+    name='NterQuant',
     debug=False,
     bootloader_ignore_signals=False,
     strip=False,
@@ -40,5 +40,5 @@ coll = COLLECT(
     strip=False,
     upx=True,
     upx_exclude=[],
-    name='Nta-Quant',
+    name='NterQuant',
 )

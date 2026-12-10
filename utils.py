@@ -14,6 +14,9 @@
 """
 Accessory function within the MassSpec project
 """
+import warnings
+
+warnings.simplefilter(action="ignore", category=FutureWarning)
 
 import os
 import logging
@@ -27,6 +30,7 @@ import tkinter as tk
 import numpy as np
 import yaml
 import pandas as pd
+import string
 
 # import custom modules
 import gui
@@ -344,7 +348,7 @@ def read_config_file(config_path: str = "config.yaml") -> dict:
     return {}
 
 
-def parse_cli_args() -> argparse.Namespace:
+def parse_cli_args_main() -> argparse.Namespace:
     """Parse command line arguments."""
 
     parser = argparse.ArgumentParser(
@@ -357,14 +361,17 @@ def parse_cli_args() -> argparse.Namespace:
     parser.add_argument(
         "-o", "--outdir", type=str, help="Output directory path", default=None
     )
+    parser.add_argument(
+        "-n", "--outname", type=str, help="Output basename", default=None
+    )
 
     return parser.parse_args()
 
 
-def run_gui() -> dict:
+def run_gui_main() -> dict:
     """Display GUI to get missing inputs from the user."""
     root = tk.Tk()
-    root.title("Nta-Quant")
+    root.title("Nter-Quant")
 
     # source: Matt Gregory, Alex Peters on StackOverflow
     # (https://stackoverflow.com/questions/111155/how-do-i-handle-the-window-close-event-in-tkinter)
@@ -420,10 +427,10 @@ def find_replicates(column_pairs: list[list[str]]) -> list[list]:
     return list(matchup.values())
 
 
-def get_input() -> dict:
+def get_input_main() -> dict:
     """Fetch and read input from multiple sources, priority order CLI > config > GUI"""
     config = read_config_file("config.yaml")
-    args = parse_cli_args()
+    args = parse_cli_args_main()
     # CLI > config > GUI
     input_file = args.input_file or (
         config and config.get("input_file")
@@ -432,11 +439,11 @@ def get_input() -> dict:
         args.outdir or (config and config.get("outdir")) or "results/"
     )  # Prefer CLI args over config
     outname = (
-        outdir or (config and config.get("outname")) or "combined_ion_label_quant"
-    )  # Prefer CLI args over config
+        args.outname or config and config.get("outname")
+    ) or "combined_ion_label_quant"  # Prefer CLI args over config
 
     if not input_file or not os.path.exists(input_file):
-        info = run_gui()
+        info = run_gui_main()
     else:
         df = read_table(input_file, sep="\t")
         if not config.get("sample_pairs"):
@@ -512,3 +519,268 @@ def get_input() -> dict:
                 col2,
             )
     return info
+
+
+# ----------
+
+
+def parse_cli_args_reformat() -> argparse.Namespace:
+    """Parse command line arguments."""
+
+    parser = argparse.ArgumentParser(
+        description=os.path.abspath(__file__)
+        + " [-i /path/to/combined_ion_label_quant_avg.csv /path/to/combined_ion_label_quant_aggr.csv /path/to/combined_ion_label_quant_ref.csv -o /path/to/outdir]"
+    )
+    parser.add_argument(
+        "-i",
+        "--input_files",
+        type=str,
+        help="Input file paths",
+        default=None,
+        nargs="+",
+    )
+    parser.add_argument(
+        "-o", "--outdir", type=str, help="Output directory path", default=None
+    )
+    parser.add_argument(
+        "-n", "--outname", type=str, help="Output basename", default=None
+    )
+
+    return parser.parse_args()
+
+
+def run_gui_reformat() -> dict:
+    """Display GUI to get missing inputs from the user."""
+    root = tk.Tk()
+    root.title("NterQuant-reformat")
+
+    def on_closing():
+        if tk.messagebox.askokcancel("Quit", "Do you want to quit?"):
+            root.destroy()
+            sys.exit()
+
+    app = gui.FileSelectorApp(root)
+    root.protocol("WM_DELETE_WINDOW", on_closing)
+    root.mainloop()
+
+    info = {}
+    info["sorted_file_paths"] = app.sorted_file_paths
+    info["outdir"] = app.output_path
+    info["outname"] = app.output_name
+
+    return info
+
+
+def get_input_reformat() -> dict:
+    """Fetch and read input from multiple sources, priority order CLI > GUI"""
+
+    args = parse_cli_args_reformat()
+    input_files = args.input_files
+    outdir = args.outdir or "results/"
+    outname = args.outname or "combined_ion_label_quant"
+
+    if not input_files:
+        info = run_gui_reformat()
+    else:
+        d_files = {}
+        for f in input_files:
+            res = re.search("(avg|aggr|ref).csv$", f)
+            if not res:
+                logger.warning("%s doesn't follow the proper file syntax", f)
+                continue
+            fileroot = re.sub("_avg.csv|_aggr.csv|_ref.csv", "", f)
+            if fileroot not in d_files:
+                d_files[fileroot] = {}
+            d_files[fileroot][res.groups()[0]] = f
+        for k, v in d_files.items():
+            if len(v) < 3:
+                msg = f"Missing files for {k}\nThere should be 3 files:\n"
+                extensions = ["_avg.csv", "_aggr.csv", "_ref.csv"]
+                msg += "\n".join([k + ext for ext in extensions])
+                logger.error(msg)
+                raise ValueError
+        info = {}
+        info["sorted_file_paths"] = d_files
+
+    # check output is specified
+    if not info.get("outdir"):
+        info["outdir"] = outdir
+
+    if not os.path.exists(info["outdir"]):
+        os.makedirs(info["outdir"], exist_ok=True)
+
+    # check output name is specified
+    if not info.get("outname"):
+        info["outname"] = outname
+
+    return info
+
+
+def add_letter_to_sample_columns(tab, letter):
+    # sample headers don't have a standard name, so they
+    # have to be identified by elimination
+    prefix_header = "Protein and peptide information"
+    suffix_header = "Additional information"
+
+    # add letter to make sample columns unique per tab
+    samples = set(
+        [
+            s
+            for s in tab.columns.get_level_values(0)
+            if s not in [prefix_header, suffix_header]
+        ]
+    )
+    d_newname = {
+        s: "\n".join([s.split("\n")[0] + f" {letter}"] + s.split("\n")[1:])
+        for s in samples
+    }
+    tab.columns = tab.columns.set_levels(
+        [d_newname.get(s, s) for s in np.unique(tab.columns.get_level_values(0))],
+        level=0,
+    )
+    return tab
+
+
+def fuse_2_avg_tables(tab1, tab2):
+
+    prefix_header = "Protein and peptide information"
+    suffix_header = "Additional information"
+
+    protgroup_header = (prefix_header, "Protein group")
+    protstart_header = (prefix_header, "Start")
+    pepgroup_header = (suffix_header, "Peptide group")
+    protnb_header = (prefix_header, "Number in protein group")
+    protcount_header = (prefix_header, "Count")
+    peplen_header = (prefix_header, "Longest Peptide Sequence")
+
+    # set as index for easier mapping
+    tab1.set_index([protgroup_header, protstart_header], inplace=True)
+    tab2.set_index([protgroup_header, protstart_header], inplace=True)
+
+    # identify rows (peptides) that are in common and those that are unique per tab
+    common_idx = set(tab1.index.to_list()).intersection(tab2.index.to_list())
+    idxtab1 = set(tab1.index.to_list()).difference(tab2.index.to_list())
+    idxtab2 = set(tab2.index.to_list()).difference(tab1.index.to_list())
+
+    # identify info columns, additional info columuns & sample columns in tab1 & 2
+    infocols = np.unique(
+        tab1.columns.get_level_values(1)[
+            np.where(tab1.columns.get_level_values(0) == prefix_header)
+        ].to_list()
+        + tab2.columns.get_level_values(1)[
+            np.where(tab2.columns.get_level_values(0) == prefix_header)
+        ].to_list()
+    )
+    infocols = [(prefix_header, col) for col in infocols]
+    addcols = np.unique(
+        tab1.columns.get_level_values(1)[
+            np.where(tab1.columns.get_level_values(0) == suffix_header)
+        ].to_list()
+        + tab2.columns.get_level_values(1)[
+            np.where(tab2.columns.get_level_values(0) == suffix_header)
+        ].to_list()
+    )
+    addcols = [(suffix_header, col) for col in addcols]
+    samples = list(
+        dict.fromkeys(
+            [col for col in tab1.columns.to_list() if col not in infocols + addcols]
+            + [col for col in tab2.columns.to_list() if col not in infocols + addcols]
+        )
+    )
+
+    # add tab letter to peptide group - but only to second table
+    tab2[pepgroup_header] = tab2[pepgroup_header].apply(lambda x: f"B{x}")
+
+    # start fusing lines that are unique in each tab
+    df = pd.DataFrame(columns=infocols + samples + addcols)
+    df.columns = pd.MultiIndex.from_tuples(df.columns)
+
+    # add tab1-only lines
+    df = pd.concat([df, tab1.loc[list(idxtab1)]], axis=0)
+
+    # add tab2-only lines
+    df = pd.concat([df, tab2.loc[list(idxtab2)]], axis=0)
+
+    # add lines in common
+    for idx in common_idx:
+        # fuse the columns...
+        row1 = tab1.loc[[idx]]
+        row2 = tab2.loc[[idx]]
+        newrow = pd.DataFrame(columns=infocols + samples + addcols)
+        newrow.columns = pd.MultiIndex.from_tuples(newrow.columns)
+        newrow[samples] = pd.concat(
+            [
+                row1[[c for c in samples if c in row1.columns]],
+                row2[[c for c in samples if c in row2.columns]],
+            ],
+            axis=1,
+        )
+        for col in infocols + addcols:
+            if col in [protnb_header, protcount_header]:
+                val = row1.loc[idx, col] + row2.loc[idx, col]
+                newrow.loc[idx, col] = val
+            elif col == peplen_header:
+                seq1 = row1.loc[idx, col]
+                seq2 = row2.loc[idx, col]
+                if len(seq1) > len(seq2):
+                    newrow.loc[idx, col] = seq1
+                else:
+                    newrow.loc[idx, col] = seq2
+            else:
+                val = []
+                if col in row1.columns:
+                    if not pd.isnull(row1.loc[idx, col]):
+                        val.append(str(row1.loc[idx, col]))
+                if col in row2.columns:
+                    if not pd.isnull(row2.loc[idx, col]):
+                        val.append(str(row2.loc[idx, col]))
+                if val:
+                    newrow.loc[idx, col] = ", ".join(np.unique(val))
+        df = pd.concat([df, newrow])
+
+    df.index = pd.MultiIndex.from_tuples(df.index)
+    df.rename_axis(index=tab1.index.names, inplace=True)
+    df.reset_index(inplace=True)
+
+    return df
+
+
+def fuse_2_ref_tables(tab1, tab2, equivalencies):
+
+    tab1["Peptide group"] = tab1["Peptide group"].apply(
+        lambda x, d=equivalencies: d.get(str(x))
+    )
+    tab2["Peptide group"] = tab2["Peptide group"].apply(
+        lambda x, d=equivalencies: d.get(str(x))
+    )
+
+    tab1["Peptide group"] = tab1["Peptide group"].astype(int)
+    tab2["Peptide group"] = tab2["Peptide group"].astype(int)
+
+    tab = (
+        pd.concat([tab1, tab2])
+        .groupby(["Protein group", "Peptide group"])
+        .agg(
+            **{
+                "Longest peptide sequence": pd.NamedAgg(
+                    column="Longest peptide sequence",
+                    aggfunc=lambda x: x.iloc[
+                        np.argmax(list(map(len, x)))
+                    ],  # x.loc[x.str.len().idxmax()],
+                ),
+                "All unique peptide sequences": pd.NamedAgg(
+                    column="All unique peptide sequences",
+                    aggfunc=lambda x: ", ".join(
+                        sorted(
+                            np.unique([ll for l in x.str.split(", ") for ll in l]),
+                            key=len,
+                        )
+                    ),
+                ),
+            }
+        )
+        .reset_index()
+    )
+
+    tab["Peptide group"] = tab["Peptide group"].astype(int)
+    return tab
