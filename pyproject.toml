@@ -1,6 +1,8 @@
 [tool.ruff]
 line-length = 88
 target-version = "py312"
+# The examples/ folder holds data fixtures only (no Python to lint).
+extend-exclude = ["examples"]
 
 [tool.ruff.lint]
 # LOG015: the project uses the root logger throughout (logging.*); converting
