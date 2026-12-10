@@ -341,7 +341,7 @@ def main(
 if __name__ == "__main__":
 
     try:
-        info = utils.get_input_main()
+        info = utils.get_input()
         main(
             info.get("df"),
             info.get("outdir"),
