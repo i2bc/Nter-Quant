@@ -6,5 +6,6 @@ dist/
 env/
 __pycache__/
 .env/
+.pixi/
 execution_history.log
 reformat_history.log
