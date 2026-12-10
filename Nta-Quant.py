@@ -169,22 +169,9 @@ def main(
             inplace=True,
         )
 
-    agg_dict = utils.define_aggr_dict(seqcol, ratiocols, cols2keep)
-
-    ## OPTION 1: aggregate all at once
-    # aggregated_df = (
-    #     df.groupby(["Peptide group"])
-    #     .agg(**agg_dict)
-    #     .reset_index()  # .set_index("Group")
-    # )
-
-    ## OPTION 2: aggregate progressively - maybe it takes up less RAM
-    to_aggr = []
-    for k, v in agg_dict.items():
-        logging.info("\t- %s", k)
-        to_aggr.append(df.groupby(["Peptide group"]).agg(**{k: v}))
-    aggregated_df = pd.concat(to_aggr, axis=1).reset_index()
-    del to_aggr
+    ## aggregate all aggregations in a single groupby pass (faster than many)
+    logging.info("Aggregating groups in a single pass...")
+    aggregated_df = utils.aggregate_dataframe(df, seqcol, ratiocols, cols2keep).reset_index()
 
     for i, colname in enumerate(cols2keepifpresent):
         aggregated_df.insert(i + 1, colname, aggregated_df.pop(colname))
@@ -291,9 +278,14 @@ def main(
         denominator.index = averaged_df.index
         averaged_df[(group_name, "SE")] = averaged_df[(group_name, "SE")] / denominator
         del denominator
-        alternate_se = aggregated_df[mean_columns].apply(
-            lambda x: x.dropna().std() / np.sqrt(x.dropna().count()), axis=1
-        )
+        arrays = aggregated_df[mean_columns].to_numpy()
+        n_valid = np.sum(~np.isnan(arrays), axis=1)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            row_std = np.nanstd(arrays, axis=1, ddof=1)
+            alternate_se = row_std / np.sqrt(n_valid)
+        alternate_se = pd.Series(
+            alternate_se, index=averaged_df.index
+        )  # object column, matches row-wise pd result
         averaged_df[(group_name, "SE")] = averaged_df[(group_name, "SE")].fillna(
             alternate_se
         )

@@ -76,74 +76,179 @@ def group_sequences(df: pd.DataFrame, groupby: str, seqcol: str) -> pd.DataFrame
     if not is_string_column(df, seqcol):
         logger.error("Elements in column %s are not chains of characters", seqcol)
         raise ValueError(f"Elements in column {seqcol} are not chains of characters")
+    # Positional arrays: `seqs[i]` == df.loc[label_i, seqcol] and
+    # `group_ids[i]` mirrors groups.loc[label_i, "Peptide group"]. Using numpy
+    # scalar access here instead of pandas .loc is ~orders of magnitude faster,
+    # while keeping the exact same iteration order and group-numbering so the
+    # output is byte-identical to the original implementation.
+    npos = len(df)
+    seqs = df[seqcol].to_numpy()
+    seq_pos = df.index.values  # parallel position <-> label mapping (ordering)
+    group_ids = np.full(npos, np.nan, dtype=np.float64)
+
     groups = pd.DataFrame(index=df.index, columns=["Peptide group"])
     counter = 1
     max_print = 10
     for protein, protein_group in df.groupby(groupby):
-        if protein_group.shape[0] < 2:
+        # positions of this protein group's rows, in the same order as their labels
+        pos = df.index.get_indexer(protein_group.index).tolist()
+        if len(pos) < 2:
             if counter < max_print:
                 logging.debug("%s - single, groupid: %d", protein, counter)
-            for i in protein_group.index:
-                groups.loc[i, "Peptide group"] = counter
+            for i in pos:
+                group_ids[i] = counter
                 counter += 1
         else:
-            pairs = list(combinations(protein_group.index.to_list(), 2))
-            for i, j in pairs:
-                if is_prefix(df.loc[i, seqcol], df.loc[j, seqcol]):
-                    if not math.isnan(groups.loc[i, "Peptide group"]):
-                        groups.loc[j, "Peptide group"] = groups.loc[i, "Peptide group"]
-                    elif not math.isnan(groups.loc[j, "Peptide group"]):
-                        groups.loc[i, "Peptide group"] = groups.loc[j, "Peptide group"]
-                    else:
-                        groups.loc[i, "Peptide group"] = counter
-                        groups.loc[j, "Peptide group"] = counter
-                        counter += 1
-            for i in protein_group.index:
-                if math.isnan(groups.loc[i, "Peptide group"]):
-                    groups.loc[i, "Peptide group"] = counter
+            for a in range(len(pos)):
+                ia = pos[a]
+                seq_a = seqs[ia]
+                for b in range(a + 1, len(pos)):
+                    ib = pos[b]
+                    seq_b = seqs[ib]
+                    if seq_b.startswith(seq_a) or seq_a.startswith(seq_b):
+                        ga = group_ids[ia]
+                        if not math.isnan(ga):
+                            group_ids[ib] = ga
+                        elif not math.isnan(group_ids[ib]):
+                            group_ids[ia] = group_ids[ib]
+                        else:
+                            group_ids[ia] = counter
+                            group_ids[ib] = counter
+                            counter += 1
+            for i in pos:
+                if math.isnan(group_ids[i]):
+                    group_ids[i] = counter
                     counter += 1
             if counter < max_print:
                 logging.debug(
                     "%s - multiple with same protid %d, nb groups: %s",
                     protein,
-                    protein_group.shape[0],
-                    len(groups.loc[protein_group.index]["Peptide group"].unique()),
+                    len(pos),
+                    len(set(group_ids[pos])),
                 )
-    logging.info("Found a total of %d groups", len(groups["Peptide group"].unique()))
+    logging.info("Found a total of %d groups", int(np.nanmax(group_ids)))
+    # Mirror the original column: object dtype holding Python ints, so it is
+    # serialized identically (e.g. "1" not "1.0").
+    groups["Peptide group"] = [int(v) if not math.isnan(v) else v for v in group_ids]
     return groups
 
 
-def define_aggr_dict(
-    seqcol: str, ratiocols: list[str], cols2keep: list[str]
-) -> dict[str, pd.NamedAgg]:
-    """seqcol is the column used to count occurences, ratiocols are subject to average
-    std, ste and counts calculations, any column names in cols2keep are added as unique
-    occurences
+def aggregate_dataframe(
+    df: pd.DataFrame,
+    seqcol: str,
+    ratiocols: list[str],
+    cols2keep: list[str],
+    group: str = "Peptide group",
+) -> pd.DataFrame:
+    """Aggregate rows of `df` per peptide group into a summary table identical in
+    column names, order, values and dtypes to the former per-column ``groupby.agg``
+    with ``define_aggr_dict``, but computed with compiled pandas/NumPy reductions
+    (mean, count, std) that skip NaN exactly like ``.dropna()`` did.
+
+    seqcol is used for the longest-peptide/count stats; ratiocols get Mean/SE/N;
+    cols2keep are kept as a unique, comma-joined occurrence (or max if named "Start").
     """
-    agg_dict = {}
-    agg_dict["Longest Peptide Sequence"] = pd.NamedAgg(
-        column=seqcol, aggfunc=lambda x: x.loc[x.str.len().idxmax()]
-    )
-    agg_dict["Count"] = pd.NamedAgg(column=seqcol, aggfunc="size")
-    for col in ratiocols:
-        # with .dropna() we exclude lines with no value for light and heavy
-        agg_dict[f"Mean {col}"] = pd.NamedAgg(
-            column=col, aggfunc=lambda x: x.dropna().mean()
-        )
-        agg_dict[f"SE {col}"] = pd.NamedAgg(
-            column=col, aggfunc=lambda x: x.dropna().std() / np.sqrt(x.dropna().count())
-        )
-        agg_dict[f"N {col}"] = pd.NamedAgg(
-            column=col, aggfunc=lambda x: x.dropna().count()
-        )
-    for col in cols2keep:
-        if col.lower() == "start":
-            agg_dict[col] = pd.NamedAgg(column=col, aggfunc=lambda x: x.max())
+    g = df.groupby(group)
+
+    # Longest Peptide Sequence + Count. Longest is the sequence of max length per
+    # group (first in tie, matching the original ``.str.len().idxmax()``).
+    longest = df[seqcol].str.len().groupby(df[group]).idxmax()
+    longest_seqs = df.loc[longest.values, seqcol]
+    longest_seqs.index = longest.index
+    longest_seqs.name = "Longest Peptide Sequence"
+    counts = g.size().rename("Count")
+
+    # ratio stats: mean/N/SE computed per group with NumPy reductions on the
+    # non-NaN values, bit-identical to the original ``x.dropna().mean/count/std``.
+    mean_df, se_df, cnt_df = _group_ratio_stats(df, ratiocols, group)
+
+    ratio_cols: dict[str, pd.Series] = {}
+    for c in ratiocols:
+        ratio_cols[f"Mean {c}"] = mean_df[c]
+        ratio_cols[f"SE {c}"] = se_df[c]
+        ratio_cols[f"N {c}"] = cnt_df[c]
+    ratio_df = pd.DataFrame(ratio_cols, index=mean_df.index)
+
+    # cols2keep
+    ck_df = pd.DataFrame(index=mean_df.index)
+    for c in cols2keep:
+        if c not in df.columns:
+            continue
+        if c.lower() == "start":
+            ck_df[c] = g[c].max()
         else:
-            agg_dict[col] = pd.NamedAgg(
-                column=col, aggfunc=lambda x: ", ".join(map(str, x.unique()))
+            ck_df[c] = g[c].apply(
+                lambda x: ", ".join(map(str, x.unique())), include_groups=False
             )
-    return agg_dict
+
+    result = pd.concat(
+        [longest_seqs.to_frame(), counts.to_frame(), ratio_df, ck_df], axis=1
+    )
+    result.index.name = group
+    return result
+
+
+def _group_ratio_stats(
+    df: pd.DataFrame, ratiocols: list[str], group: str
+) -> tuple[pd.DataFrame, pd.DataFrame, pd.DataFrame]:
+    """Per-group mean / standard-error / count over the non-NaN values of each
+    ratio column, bit-identical to the original
+    ``lambda x: x.dropna().mean()`` / ``x.dropna().count()`` and
+    ``x.dropna().std() / np.sqrt(x.dropna().count())`` per peptide group.
+    Groups are made contiguous via a stable sort of the group key; each value
+    uses ``np.sum`` of the NaN-masked slice (pandas' dropna semantics), which
+    differs from ``np.nansum`` in the last ulp.
+    """
+    if not ratiocols:
+        idx = pd.unique(df[group])
+        return (
+            pd.DataFrame(index=idx),
+            pd.DataFrame(index=idx),
+            pd.DataFrame(index=idx),
+        )
+    d = df[group].to_numpy()
+    arr = df[ratiocols].to_numpy(dtype="float64")
+
+    order = np.argsort(d, kind="stable")
+    ar = arr[order]
+    ds = d[order]
+    bounds = np.flatnonzero(np.concatenate(([True], ds[1:] != ds[:-1])))
+    ends = np.concatenate((bounds[1:], [len(ds)]))
+    n_groups = len(bounds)
+    ncols = len(ratiocols)
+
+    means = np.empty((n_groups, ncols))
+    cnts = np.empty((n_groups, ncols), dtype="int64")
+    ses = np.empty((n_groups, ncols))
+
+    with np.errstate(invalid="ignore", divide="ignore"):
+        for gi in range(n_groups):
+            v = ar[bounds[gi] : ends[gi]]
+            for ci in range(ncols):
+                col = v[:, ci]
+                mask = ~np.isnan(col)
+                vv = col[mask]
+                cnt = vv.size
+                cnts[gi, ci] = cnt
+                if cnt == 0:
+                    means[gi, ci] = np.nan
+                    ses[gi, ci] = np.nan
+                    continue
+                m = vv.sum() / cnt
+                means[gi, ci] = m
+                if cnt < 2:
+                    ses[gi, ci] = np.nan  # ddof=1 std undefined
+                    continue
+                dev = vv - m
+                ss = np.sum(dev * dev)
+                ses[gi, ci] = np.sqrt(ss / (cnt - 1)) / np.sqrt(cnt)
+
+    keys = ds[bounds]
+    return (
+        pd.DataFrame(means, index=keys, columns=ratiocols),
+        pd.DataFrame(ses, index=keys, columns=ratiocols),
+        pd.DataFrame(cnts, index=keys, columns=ratiocols),
+    )
 
 
 def get_elements_with_suffix(element_list: list[str], suffixes: list[str]) -> list[str]:
