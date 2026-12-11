@@ -20,9 +20,7 @@ jobs:
           python-version: "3.12"
 
       - name: Install ruff
-        uses: astral-sh/setup-ruff@v2
-        with:
-          version: latest
+        uses: astral-sh/ruff-action@v4.1.0          
 
       - name: Run ruff format check
         run: ruff format --check .

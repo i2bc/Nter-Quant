@@ -1,4 +1,4 @@
-# Nta-Quant
+# Nter-Quant
 
 ## Project description
 
@@ -18,7 +18,7 @@ The final output is a directory containing an Excel file with 3 tabs :
 
 ### Running the executable on Windows
 
-It's sufficient to download the `Nta-Quant.exe` and it's `_internal` folder somewhere and double-click on it, then follow the questions.
+It's sufficient to download the `Nter-Quant.exe` and it's `_internal` folder somewhere and double-click on it, then follow the questions.
 
 Example input tsv in example/input/ folder
 Example sequence column: "Peptide Sequence"
@@ -35,7 +35,7 @@ Example output in example/results: xlsx file with annotated input values, aggreg
 3. Activate the environment and run:
 
 ```bash
-python3 Nta-Quant.py
+python3 Nter-Quant.py
 ```
 
 ## Protocole
