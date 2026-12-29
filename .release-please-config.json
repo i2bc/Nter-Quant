@@ -1,0 +1,70 @@
+{
+	"$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+	"release-type": "simple",
+	"include-component-in-tag": false,
+	"include-v-in-tag": true,
+	"bump-minor-pre-major": true,
+	"changelog-path": "CHANGELOG.md",
+	"bootstrap-sha": "6e24321f86904bcae0d8593f889435a5751f4f5d",
+	"extra-files": [
+		{
+			"path": "version.py"
+		},
+		{
+			"path": "pixi.toml"
+		}
+	],
+	"changelog-sections": [
+		{
+			"type": "feat",
+			"section": "Features"
+		},
+		{
+			"type": "fix",
+			"section": "Bug Fixes"
+		},
+		{
+			"type": "docs",
+			"section": "Documentation"
+		},
+		{
+			"type": "style",
+			"section": "Code Style"
+		},
+		{
+			"type": "refactor",
+			"section": "Code Refactoring"
+		},
+		{
+			"type": "perf",
+			"section": "Performance"
+		},
+		{
+			"type": "test",
+			"section": "Tests"
+		},
+		{
+			"type": "chore",
+			"section": "Chores"
+		},
+		{
+			"type": "ci",
+			"section": "CI/CD"
+		},
+		{
+			"type": "build",
+			"section": "Build System"
+		},
+		{
+			"type": "revert",
+			"section": "Reverts"
+		},
+		{
+			"type": "deprecation",
+			"section": "Deprecations"
+		}
+	],
+	"packages": {
+		".": {}
+	}
+}
