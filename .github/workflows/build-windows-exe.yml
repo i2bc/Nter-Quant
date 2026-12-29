@@ -8,9 +8,13 @@
 #     smoke test run, but no release is created (the exe is only available
 #     as an Actions artifact).
 #
-# The frozen exe is smoke-tested by actually running it: from the repo root
-# it picks up `config.yaml` and the `examples/` input file and processes
-# them headlessly; a non-zero exit code fails the build.
+# The frozen exe is smoke-tested by actually running it headlessly in a
+# scratch directory:
+#   (a) one raw TSV            -> xlsx + .ntq state file
+#   (b) that .ntq + 2 new TSVs -> fused xlsx + 2 new .ntq state files
+# A minimal config.yaml (column names only, no sample_pairs) is written next
+# to the run so the sample columns are auto-detected per input file; a
+# non-zero exit code or a missing output file fails the build.
 name: Build Windows exe
 
 on:
@@ -39,8 +43,34 @@ jobs:
 
       - name: Smoke test the exe
         run: |
-          & .\dist\NterQuant.exe
-          if ($LASTEXITCODE -ne 0) { throw "NterQuant.exe exited with code $LASTEXITCODE" }
+          $ErrorActionPreference = "Stop"
+          $root = $env:GITHUB_WORKSPACE
+          $smoke = Join-Path $env:RUNNER_TEMP "nterquant-smoke"
+          New-Item -ItemType Directory -Force -Path $smoke | Out-Null
+          Set-Location $smoke
+
+          # Minimal config: column names only, no sample_pairs/replicates,
+          # so the exe auto-detects the sample columns of each input file.
+          @(
+            'columns:',
+            '  seqcol: "Peptide Sequence"',
+            '  protidcol: "Protein"',
+            '  cols2keep: ["Protein", "Start", "Protein ID", "Entry Name", "Mapped Genes", "Mapped Proteins"]'
+          ) | Set-Content -Path .\config.yaml -Encoding ascii
+
+          # (a) one raw TSV -> xlsx + .ntq state file
+          & "$root\dist\NterQuant.exe" "$root\examples\combined_ion_label_quant.tsv" -o . -n single
+          if ($LASTEXITCODE -ne 0) { throw "NterQuant.exe (single) exited with code $LASTEXITCODE" }
+          if (-not (Test-Path .\single.xlsx)) { throw "single.xlsx was not produced" }
+          if (-not (Test-Path .\combined_ion_label_quant.ntq)) { throw "state file was not produced" }
+
+          # (b) saved state file + 2 new TSVs -> fused xlsx + 2 new state files
+          & "$root\dist\NterQuant.exe" .\combined_ion_label_quant.ntq "$root\examples\combined_ion_label_quant_b.tsv" "$root\examples\combined_ion_label_quant_c.tsv" -o . -n fused
+          if ($LASTEXITCODE -ne 0) { throw "NterQuant.exe (fused) exited with code $LASTEXITCODE" }
+          if (-not (Test-Path .\fused.xlsx)) { throw "fused.xlsx was not produced" }
+          if (-not (Test-Path .\combined_ion_label_quant_b.ntq)) { throw "state file for _b was not produced" }
+          if (-not (Test-Path .\combined_ion_label_quant_c.ntq)) { throw "state file for _c was not produced" }
+          Set-Location $root
 
       - name: Rename exe with release version
         run: |

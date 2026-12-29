@@ -33,7 +33,6 @@ build = { features = ["build"], solve-group = "runtime" }
 [tasks]
 # Runtime
 run = "python NterQuant.py"
-run-reformat = "python NterQuant-reformat.py"
 
 # Dev / CI (run with `-e dev`)
 lint = "ruff check ."

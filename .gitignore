@@ -9,3 +9,4 @@ __pycache__/
 .pixi/
 execution_history.log
 reformat_history.log
+.scratch/
