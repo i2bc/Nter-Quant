@@ -1,3 +1,6 @@
+# examples/ holds data fixtures only (no source code) — keep hooks from rewriting them.
+exclude: ^examples/
+
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: v6.0.0
