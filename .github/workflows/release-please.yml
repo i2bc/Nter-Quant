@@ -1,0 +1,30 @@
+# Release Please reads the conventional commits (feat:, fix:, ...) landed since
+# the last release and opens a pull request that is the next release:
+# `CHANGELOG.md`, the version in `version.py` and in `pixi.toml`, and
+# `.release-please-manifest.json`.
+#
+# Triggered manually only (workflow_dispatch), never automatically. A release
+# takes two runs of this workflow:
+#   1. run it -> opens the release pull request (does nothing if there is
+#      nothing to release);
+#   2. merge that pull request, then run it again -> it tags the release
+#      (e.g. `v1.2.0`) and creates the GitHub release.
+#
+# That tag is the end product: users pin it when installing from GitHub
+# (`pip install git+<repo>@vX.Y.Z`).
+name: Create release
+
+on: workflow_dispatch
+
+permissions: {}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: release-please-oss/release-please-action@v4
+        with:
+          token: ${{ github.token }}
