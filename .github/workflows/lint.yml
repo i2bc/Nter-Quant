@@ -1,7 +1,6 @@
-name: Lint (ruff)
+name: Formatting check
 
 on:
-  push:
   pull_request:
 
 permissions:
