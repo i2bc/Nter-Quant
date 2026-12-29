@@ -81,6 +81,18 @@ def group_sequences(df: pd.DataFrame, groupby: str, seqcol: str) -> pd.DataFrame
     if not is_string_column(df, seqcol):
         logger.error("Elements in column %s are not chains of characters", seqcol)
         raise ValueError(f"Elements in column {seqcol} are not chains of characters")
+    if df[groupby].notna().sum() == 0:
+        logger.error(
+            "Cannot group peptides: column '%s' has no values (all empty).", groupby
+        )
+        raise ValueError(f"column '{groupby}' has no values; cannot group sequences")
+    n_missing = int(df[groupby].isna().sum())
+    if n_missing:
+        logger.warning(
+            "%d rows have no value in column '%s' and will be excluded from peptide grouping",
+            n_missing,
+            groupby,
+        )
     # Positional arrays: `seqs[i]` == df.loc[label_i, seqcol] and
     # `group_ids[i]` mirrors groups.loc[label_i, "Peptide group"]. Using numpy
     # scalar access here instead of pandas .loc is ~orders of magnitude faster,
@@ -502,6 +514,17 @@ def get_input_main() -> dict:
             "Wrong protein id column name given. Not enough information to proceed."
         )
         raise ValueError(f"'{info.get('protidcol')}' not found in input file headers")
+    if info["df"][info.get("protidcol")].notna().sum() == 0:
+        logger.debug(
+            "protidcol '%s' has no values in tsv column headers", info.get("protidcol")
+        )
+        logger.error(
+            "Protein id column '%s' contains no values: peptides cannot be grouped "
+            "without a protein id. Not enough information to proceed. "
+            "Pick a column that has a protein id for each peptide.",
+            info.get("protidcol"),
+        )
+        raise ValueError(f"protein id column '{info.get('protidcol')}' has no values")
     for col in info.get("cols2keep", []):
         if col not in info.get("df").columns:
             info.get("cols2keep").remove(col)
