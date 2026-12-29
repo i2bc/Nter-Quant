@@ -1,0 +1,63 @@
+# Builds the Windows one-file exe with PyInstaller (via the pixi `build`
+# environment) and attaches it to the GitHub release.
+#
+# Triggered by:
+#   - a tag push matching `v*` (release-please cuts such tags when a release
+#     is made) -> the exe is attached to that release;
+#   - manually (workflow_dispatch) -> useful for testing: the build and the
+#     smoke test run, but no release is created (the exe is only available
+#     as an Actions artifact).
+#
+# The frozen exe is smoke-tested by actually running it: from the repo root
+# it picks up `config.yaml` and the `examples/` input file and processes
+# them headlessly; a non-zero exit code fails the build.
+name: Build Windows exe
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up pixi
+        uses: prefix-dev/setup-pixi@v0
+        with:
+          pixi-version: latest
+          environments: build
+
+      - name: Build one-file exe (PyInstaller)
+        run: pixi run -e build build-exe
+
+      - name: Smoke test the exe
+        run: |
+          & .\dist\NterQuant.exe
+          if ($LASTEXITCODE -ne 0) { throw "NterQuant.exe exited with code $LASTEXITCODE" }
+
+      - name: Rename exe with release version
+        run: |
+          $version = (pixi run -e build python -c "from version import __version__; print(__version__)" | Select-Object -First 1).Trim()
+          if (-not $version) { throw "could not read version from version.py" }
+          Move-Item -Force dist\NterQuant.exe "dist\NterQuant-$version-win64.exe"
+
+      - name: Upload exe as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NterQuant-windows
+          path: dist/*.exe
+
+      # Attach the exe to the GitHub release for this tag (created by
+      # release-please). Skipped for manual runs.
+      - name: Attach exe to GitHub release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*.exe
