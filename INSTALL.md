@@ -20,7 +20,9 @@ Environment split (in `pixi.toml`):
 
 Run the tool / tasks via pixi, e.g.:
 ```bash
-pixi run python NterQuant.py                     # run the pipeline (default env)
+pixi run python NterQuant.py                     # GUI (default env)
+pixi run python NterQuant.py in.tsv -o results/  # headless: process in.tsv
+pixi run python NterQuant.py in.ntq new.tsv -o results/ -n fused   # fuse saved state + new TSV
 pixi run -e dev lint                            # ruff check  (dev env)
 pixi run -e dev format                          # ruff format (dev env)
 pixi run -e dev check                           # lint + format check (CI uses this)
@@ -67,9 +69,9 @@ commit_hash=$(git rev-parse --short HEAD)
 echo "__version__ = '$commit_hash'" > version.py
 
 # Run one of the lines below (using the pixi build environment)
+pixi run -e build build-exe                      # from NterQuant.spec (what CI uses)
+# or directly with pyinstaller
 pixi run -e build pyinstaller --hidden-import "openpyxl.cell._writer" --onefile NterQuant.py
-# or directly from the spec file
-pixi run -e build build-exe
 # or to make loading and execution quicker, you can use the --onedir option instead of --onefile
 pixi run -e build pyinstaller --hidden-import "openpyxl.cell._writer" --onedir NterQuant.py
 ```
