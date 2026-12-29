@@ -28,6 +28,12 @@ pixi run -e dev check                           # lint + format check (CI uses t
 
 ## Build python exe for Windows
 
+The Windows exe is built automatically by GitHub Actions (see
+`.github/workflows/build-windows-exe.yml`): on every release tag it builds the
+one-file exe, runs a smoke test on the `examples/` data, and attaches it to
+the GitHub release. The manual steps below are only needed to build the exe
+locally.
+
 WARNING: it should be done on a Windows computer or VM in order to be used on a Windows computer!
 
 ### (optional) setting up the env in Windows
