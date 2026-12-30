@@ -1,3 +1,9 @@
+GNU GPL v3.0 is a copyleft license that guarantees end users the freedom
+to run, study, share, and modify the software while requiring derivative
+works to use the same license. Complete text below.
+
+------------------------------------------------------------------------
+
 GNU GENERAL PUBLIC LICENSE
                        Version 3, 29 June 2007
 
