@@ -45,7 +45,7 @@ NterQuant.exe input1.tsv previous_run.ntq input2.tsv -o results\ -n my_output
 
 1. Clone this repository
 
-2. Create the environments using pixi (see INSTALL.md): `pixi install`
+2. Create the environments using pixi (see CONTRIBUTING.md): `pixi install`
 
 3. Run:
 
