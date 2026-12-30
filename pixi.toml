@@ -40,5 +40,6 @@ format = "ruff format ."
 format-check = "ruff format --check ."
 check = { depends-on = ["lint", "format-check"] }
 
-# Build (run with `-e build`)
-build-exe = "pyinstaller NterQuant.spec"
+# Build (run with `-e build`).
+# `openpyxl.cell._writer` is a dynamic import pyinstaller cannot see.
+build-exe = "pyinstaller --onefile --hidden-import openpyxl.cell._writer NterQuant.py"

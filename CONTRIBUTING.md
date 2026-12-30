@@ -47,7 +47,7 @@ The development tools live in their own environments:
 | `format`       | dev         | `ruff format .`                           |
 | `format-check` | dev         | `ruff format --check .`                   |
 | `check`        | dev         | `lint` + `format-check` (what CI runs)    |
-| `build-exe`    | build       | `pyinstaller NterQuant.spec`              |
+| `build-exe`    | build       | build the one-file exe with pyinstaller   |
 
 ### Pre-commit
 
@@ -111,7 +111,7 @@ you need a **Windows** machine, since the target is Windows:
 
 ```powershell
 pixi install -e build
-pixi run -e build build-exe    # from NterQuant.spec, as CI does
+pixi run -e build build-exe    # same pyinstaller command as CI runs
 ```
 
 The exe is written to `dist/`.
@@ -121,7 +121,6 @@ The exe is written to `dist/`.
 ```text
 .
 ├── NterQuant.py              # Entry point: parses args, opens GUI or headless CLI
-├── NterQuant.spec            # PyInstaller spec used by CI to build the Windows exe
 ├── config.yaml               # Sample column configuration (used by headless runs)
 ├── pixi.toml                 # Pixi environments (default/dev/build) and tasks
 ├── pixi.lock                 # Locked dependencies (committed)
